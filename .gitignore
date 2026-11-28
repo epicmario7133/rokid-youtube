@@ -1,0 +1,13 @@
+# Android / Gradle
+.gradle/
+build/
+app/build/
+.kotlin/
+local.properties
+.idea/
+*.iml
+captures/
+
+# APKs (build-apk.bat): publish them as release assets instead.
+apk/
+*.apk
