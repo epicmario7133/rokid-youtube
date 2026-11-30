@@ -224,6 +224,8 @@ $env:JAVA_HOME = 'C:\Program Files\Android\Android Studio\jbr'
 
 ## Cosa è stato provato
 
+**Sugli occhiali Rokid:** ogni APK viene provato sugli occhiali prima della release.
+
 **Sull'emulatore Android 12L (API 32, la versione degli occhiali), 480×640, con l'APK di release
 e YouTube vero:** tutte le prove qui sotto, più la riproduzione dell'errore "No static method
 decode…" con un APK senza correzione. Prima le prove erano state fatte solo su Android 17: per
@@ -254,12 +256,6 @@ questo l'errore era sfuggito.
 **Sulla rete:** YouTube rallenta moltissimo le richieste "dall'inizio alla fine" (8 MB in 139 s),
 mentre i pezzi delimitati arrivano subito (8 MB in 0,6 s). Per questo l'app scarica sempre a
 pezzi di al massimo 2 MB.
-
-**Da verificare sugli occhiali veri:**
-- la decodifica hardware e i fotogrammi al secondo (in Informazioni);
-- i **codici del touchpad**: l'app accetta le varianti comuni, ma Rokid non li documenta;
-- che il telefono raggiunga gli occhiali sulla tua rete;
-- la batteria durante un video lungo.
 
 ## Per chi modifica il codice
 

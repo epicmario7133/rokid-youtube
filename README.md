@@ -219,6 +219,8 @@ $env:JAVA_HOME = 'C:\Program Files\Android\Android Studio\jbr'
 
 ## What was tested
 
+**On Rokid glasses:** every APK is tested on the glasses before it is released.
+
 **On the Android 12L emulator (API 32, the glasses' version), 480×640, with the release APK and
 the real YouTube:** all the tests below, plus reproducing the "No static method decode…" error
 with an APK without the fix. The first tests had only been run on Android 17: that is how the
@@ -249,12 +251,6 @@ error slipped through.
 **On the network:** YouTube throttles "from start to end" requests heavily (8 MB in 139 s),
 while bounded pieces arrive at once (8 MB in 0.6 s). That's why the app always downloads in
 pieces of at most 2 MB.
-
-**Still to verify on real glasses:**
-- hardware decoding and frames per second (in Information);
-- the **touchpad codes**: the app accepts the common variants, but Rokid doesn't document them;
-- that the phone can reach the glasses on your network;
-- the battery during a long video.
 
 ## For developers
 
