@@ -137,7 +137,7 @@ titolo:
 | Schermo | Stile, sfondo, luminosità, colore e dimensione. Il video resta visibile dietro. |
 | Riproduzione | Qualità massima, "Riprendi da dove eri" e barra del tempo sempre visibile. |
 | Telefono | Server acceso/spento, codice sì/no, nuovo codice. |
-| Informazioni | Video e formato, fotogrammi al secondo, buffer, indirizzo, ultimo tasto ricevuto. |
+| Informazioni | Video e formato, fotogrammi al secondo, buffer, indirizzo, ultimo tasto ricevuto, inclinazione della testa, i sensori degli occhiali. |
 | Chiudi il video / Esci | |
 
 Nella pagina iniziale c'è anche **Language · Lingua**: Automatica (la lingua del sistema),
@@ -158,6 +158,7 @@ scuro":
 | Luminosità | 25-100% | |
 | Colore | Verde, Bianco | Se sugli occhiali sembra fioco, prova Bianco. |
 | Dimensione | Adatta, Tutto lo schermo | |
+| Video sempre dritto | No, Sì, Sì al contrario | Gira il video al contrario dell'inclinazione laterale della testa, con il sensore di gravità, fino a 30°: così resta dritto rispetto al mondo. Il video è un po' più piccolo, per starci sempre tutto. "Calibra: testa dritta" fissa la posizione dritta e mostra l'inclinazione in diretta. Se il video gira dal lato sbagliato, scegli "Sì, al contrario". |
 
 **Qualità massima**: 144p, 240p, **360p** (predefinita), 480p o 720p.
 - L'app preferisce H.264 (avc1), che si decodifica in hardware ovunque.
@@ -244,13 +245,14 @@ questo l'errore era sfuggito.
 - pagina d'errore (video inesistente);
 - memoria in riproduzione: 48-51 MB.
 
-**22 test automatici:**
+**26 test automatici:**
 - link in tutti i formati e tempi;
 - scelta dei flussi;
 - coda e cronologia, compresi i file salvati dalle versioni precedenti;
 - server HTTP e codice, comprese le vecchie rotte;
 - tasti e pagine, in tutte e due le lingue;
 - i metodi sostitutivi per Android 12;
+- "Video sempre dritto": l'inclinazione dal sensore, la correzione e il video girato sempre dentro il display;
 - 2 test con YouTube vero.
 
 **Sulla rete:** YouTube rallenta moltissimo le richieste "dall'inizio alla fine" (8 MB in 139 s),
@@ -292,7 +294,7 @@ rokid-youtube/
 
 ```powershell
 $env:JAVA_HOME = 'C:\Program Files\Android\Android Studio\jbr'
-.\gradlew.bat :app:testDebugUnitTest                      # 20 test senza rete
+.\gradlew.bat :app:testDebugUnitTest                      # 24 test senza rete
 .\gradlew.bat :app:testDebugUnitTest -PnetworkTests=1     # + 2 test con YouTube vero
 .\build-apk.bat -Emulator                                 # APK di debug per l'emulatore
 ```

@@ -29,6 +29,8 @@ import it.rokidyoutube.library.History
 import it.rokidyoutube.library.JsonFile
 import it.rokidyoutube.library.PlayQueue
 import it.rokidyoutube.library.VideoItem
+import it.rokidyoutube.player.HeadLevel
+import it.rokidyoutube.player.LevelMath
 import it.rokidyoutube.player.Player
 import it.rokidyoutube.player.RenderParams
 import it.rokidyoutube.player.VideoRenderer
@@ -70,6 +72,12 @@ class MainActivity : Activity(), InputSink, Player.Listener, RemoteControl {
     private val io = Executors.newSingleThreadExecutor()
     /** Titles of queued links: they must not hold up the video being opened. */
     private val bg = Executors.newSingleThreadExecutor()
+
+    /** "Keep level": the tilt of the head, from the gravity sensor. */
+    private lateinit var headLevel: HeadLevel
+    private var resumed = false
+    /** Take the next reading as the straight position (just turned on, or "Calibrate"). */
+    private var calibrateNext = false
 
     private val queue = PlayQueue()
     private val history = History()
@@ -127,6 +135,8 @@ class MainActivity : Activity(), InputSink, Player.Listener, RemoteControl {
             renderMode = GLSurfaceView.RENDERMODE_WHEN_DIRTY
         }
         overlay = OverlayView(this)
+        @Suppress("DEPRECATION")
+        headLevel = HeadLevel(this, rotation = { windowManager.defaultDisplay.rotation }, onTilt = ::onTilt)
         val root = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
         root.addView(glView, FrameLayout.LayoutParams(-1, -1))
         root.addView(overlay, FrameLayout.LayoutParams(-1, -1))
@@ -541,7 +551,7 @@ class MainActivity : Activity(), InputSink, Player.Listener, RemoteControl {
         override fun run() {
             updateProgress()
             when (menu.screen) {
-                Screen.INFO, Screen.PAUSE, Screen.HOME, Screen.PHONE -> refresh()
+                Screen.INFO, Screen.PAUSE, Screen.HOME, Screen.PHONE, Screen.DISPLAY -> refresh()
                 else -> Unit
             }
             val now = SystemClock.uptimeMillis()
@@ -563,10 +573,35 @@ class MainActivity : Activity(), InputSink, Player.Listener, RemoteControl {
             brightness = s.brightnessValue,
             tint = s.tintValue,
             fill = s.fillScreen,
+            level = s.levelOn && headLevel.available,
         )
         overlay.fillScreen = s.fillScreen
+        overlay.level = s.levelOn && headLevel.available
+        updateLevelSensor()
         glView.requestRender()
         overlay.invalidate()
+    }
+
+    // ------------------------------------------------------------------ keep level
+
+    /** The sensor runs only while the app is on screen and "Keep level" is on. */
+    private fun updateLevelSensor() {
+        if (resumed && settings.levelOn) headLevel.start() else headLevel.stop()
+        if (!headLevel.running) renderer.levelAngle = 0f
+    }
+
+    private fun onTilt(tilt: Float) {
+        if (calibrateNext) {
+            calibrateNext = false
+            update(settings.copy(levelStraight = tilt))
+            overlay.showToast(tr("Straight position saved", "Posizione dritta salvata"), 2000)
+        }
+        val angle = LevelMath.correction(tilt, settings.levelStraight, settings.levelReversed)
+        // Redraw only for a visible change: with the video paused, frames don't arrive by themselves.
+        if (kotlin.math.abs(angle - renderer.levelAngle) >= 0.2f) {
+            renderer.levelAngle = angle
+            glView.requestRender()
+        }
     }
 
     private fun update(s: Settings) {
@@ -589,6 +624,8 @@ class MainActivity : Activity(), InputSink, Player.Listener, RemoteControl {
         durationMs = if (player.isReady) player.duration else 0,
         message = errorMessage,
         info = infoLines(),
+        levelSensor = headLevel.available,
+        tilt = headLevel.tilt?.takeIf { headLevel.running }?.let { LevelMath.wrap(it - settings.levelStraight) },
     )
 
     private fun infoLines(): List<String> {
@@ -608,6 +645,13 @@ class MainActivity : Activity(), InputSink, Player.Listener, RemoteControl {
                 else -> currentAddress() ?: tr("no network", "nessuna rete")
             },
             "Display ${dm.widthPixels}x${dm.heightPixels} · " + tr("last key: ", "ultimo tasto: ") + lastKey.ifBlank { none },
+            tr("Tilt: ", "Inclinazione: ") + when {
+                !headLevel.available -> tr("no sensor", "nessun sensore")
+                !headLevel.running -> tr("off", "spenta") + " (" + headLevel.sensorName + ")"
+                else -> "%+.1f° · ".format(java.util.Locale.ROOT, LevelMath.wrap((headLevel.tilt ?: 0f) - settings.levelStraight)) +
+                    tr("video turned ", "video girato ") + "%+.1f°".format(java.util.Locale.ROOT, renderer.levelAngle)
+            },
+            tr("Sensors: ", "Sensori: ") + headLevel.allSensors.joinToString(", ").ifBlank { none },
             tr("Version ", "Versione ") + "${BuildConfig.VERSION_NAME} · NewPipeExtractor ${BuildConfig.NEWPIPE_VERSION}",
         )
     }
@@ -719,6 +763,14 @@ class MainActivity : Activity(), InputSink, Player.Listener, RemoteControl {
             id == "brightness" -> update(s.copy(brightness = Choices.BRIGHTNESS.next(s.brightness)))
             id == "tint" -> update(s.copy(tint = Choices.TINT.next(s.tint)))
             id == "size" -> update(s.copy(size = Choices.SIZE.next(s.size)))
+            id == "level" -> {
+                if (!s.levelOn) calibrateNext = true      // just turned on: the head is straight now
+                update(s.copy(level = Choices.LEVEL.next(s.level)))
+            }
+            id == "level_calibrate" -> {
+                calibrateNext = true
+                if (!headLevel.running) updateLevelSensor()
+            }
             id == "quality" -> update(s.copy(quality = Choices.QUALITY.next(s.quality)))
             id == "resume_pos" -> update(s.copy(resume = !s.resume))
             id == "progress" -> update(s.copy(progress = !s.progress))
@@ -746,6 +798,8 @@ class MainActivity : Activity(), InputSink, Player.Listener, RemoteControl {
 
     override fun onResume() {
         super.onResume()
+        resumed = true
+        updateLevelSensor()
         glView.onResume()
         hideSystemBars()
         refresh()
@@ -756,6 +810,8 @@ class MainActivity : Activity(), InputSink, Player.Listener, RemoteControl {
         // Leaving the app stops the video; on return it is paused, one tap to resume.
         if (current != null && !loading) player.pause()
         savePosition()
+        resumed = false
+        updateLevelSensor()
         glView.onPause()
     }
 

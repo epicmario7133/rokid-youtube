@@ -22,6 +22,10 @@ data class AppState(
     val durationMs: Long = 0,
     val message: String = "",
     val info: List<String> = emptyList(),
+    /** The glasses have a sensor for "Keep level". */
+    val levelSensor: Boolean = true,
+    /** Current tilt of the head relative to the straight position, null if the sensor is not running. */
+    val tilt: Float? = null,
 )
 
 object Pages {
@@ -38,7 +42,7 @@ object Pages {
         Screen.PAUSE -> pause(s)
         Screen.QUEUE -> queue(s)
         Screen.HISTORY -> history(s)
-        Screen.DISPLAY -> display(s.settings, s.current != null)
+        Screen.DISPLAY -> display(s, s.current != null)
         Screen.PLAYBACK -> playback(s.settings)
         Screen.PHONE -> phone(s)
         Screen.INFO -> Page(tr("Information", "Informazioni"), listOf(back()), s.info)
@@ -157,26 +161,38 @@ object Pages {
         return Page(tr("History", "Cronologia"), rows, lines)
     }
 
-    private fun display(st: Settings, video: Boolean) = Page(
-        tr("Display", "Schermo"),
-        listOf(
-            Row("style", tr("Style", "Stile"), st.styleValue.label),
-            Row("background", tr("Background", "Sfondo"), st.backgroundValue.label),
-            Row("brightness", tr("Brightness", "Luminosità"), Choices.BRIGHTNESS.label(st.brightness)),
-            Row("tint", tr("Color", "Colore"), Choices.TINT.label(st.tint)),
-            Row("size", tr("Size", "Dimensione"), Choices.SIZE.label(st.size)),
-            back(),
-        ),
-        if (video) emptyList() else listOf(
-            tr("\"High contrast\" turns off the dark tones: you see more through the lens.", "\"Contrasto alto\" spegne i toni scuri: si vede di più attraverso la lente."),
-            tr(
-                "\"Always dark\" inverts bright scenes (slides, white pages): the background stays transparent.",
-                "\"Sempre scuro\" inverte le scene chiare (slide, pagine bianche): lo sfondo resta trasparente.",
+    private fun display(s: AppState, video: Boolean): Page {
+        val st = s.settings
+        val level = if (s.levelSensor) Choices.LEVEL.label(st.level) else tr("no sensor", "nessun sensore")
+        // The live tilt helps to check the sensor and the direction on the glasses.
+        val tilt = s.tilt?.let { "%+.0f°".format(java.util.Locale.ROOT, it) } ?: ""
+        return Page(
+            tr("Display", "Schermo"),
+            listOf(
+                Row("style", tr("Style", "Stile"), st.styleValue.label),
+                Row("background", tr("Background", "Sfondo"), st.backgroundValue.label),
+                Row("brightness", tr("Brightness", "Luminosità"), Choices.BRIGHTNESS.label(st.brightness)),
+                Row("tint", tr("Color", "Colore"), Choices.TINT.label(st.tint)),
+                Row("size", tr("Size", "Dimensione"), Choices.SIZE.label(st.size)),
+                Row("level", tr("Keep level", "Video sempre dritto"), level, enabled = s.levelSensor),
+                Row("level_calibrate", tr("Calibrate: head straight", "Calibra: testa dritta"), tilt, enabled = s.levelSensor && st.levelOn),
+                back(),
             ),
-        ),
-        hint = if (video) tr("Changes show right away on the video behind.", "Le modifiche si vedono subito sul video qui dietro.") else "",
-        seeThrough = video,
-    )
+            if (video) emptyList() else listOf(
+                tr("\"High contrast\" turns off the dark tones: you see more through the lens.", "\"Contrasto alto\" spegne i toni scuri: si vede di più attraverso la lente."),
+                tr(
+                    "\"Always dark\" inverts bright scenes (slides, white pages): the background stays transparent.",
+                    "\"Sempre scuro\" inverte le scene chiare (slide, pagine bianche): lo sfondo resta trasparente.",
+                ),
+                tr(
+                    "\"Keep level\" turns the video against the tilt of your head. If it turns the wrong way, choose \"On, reversed\".",
+                    "\"Video sempre dritto\" gira il video al contrario dell'inclinazione della testa. Se gira dal lato sbagliato, scegli \"Sì, al contrario\".",
+                ),
+            ),
+            hint = if (video) tr("Changes show right away on the video behind.", "Le modifiche si vedono subito sul video qui dietro.") else "",
+            seeThrough = video,
+        )
+    }
 
     private fun playback(st: Settings) = Page(
         tr("Playback", "Riproduzione"),

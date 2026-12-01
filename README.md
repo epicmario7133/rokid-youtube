@@ -131,7 +131,7 @@ title:
 | Display | Style, background, brightness, color and size. The video stays visible behind. |
 | Playback | Maximum quality, "Resume where you left off" and an always-visible time bar. |
 | Phone | Server on/off, code yes/no, new code. |
-| Information | Video and format, frames per second, buffer, address, last key received. |
+| Information | Video and format, frames per second, buffer, address, last key received, head tilt, the sensors on the glasses. |
 | Close the video / Quit | |
 
 The home page also has **Language · Lingua**: Automatic (the system language), English or
@@ -152,6 +152,7 @@ Always dark":
 | Brightness | 25-100% | |
 | Color | Green, White | If it looks faint on the glasses, try White. |
 | Size | Fit, Full screen | |
+| Keep level | Off, On, On (reversed) | Turns the video against the sideways tilt of your head, with the gravity sensor, up to 30°, so it stays level with the world. The video is a little smaller, so it always fits. "Calibrate: head straight" sets the straight position and shows the live tilt. If the video turns the wrong way, choose "On, reversed". |
 
 **Maximum quality**: 144p, 240p, **360p** (default), 480p or 720p.
 - The app prefers H.264 (avc1), which decodes in hardware everywhere.
@@ -239,13 +240,14 @@ error slipped through.
 - error page (non-existent video);
 - memory while playing: 48-51 MB.
 
-**22 automated tests:**
+**26 automated tests:**
 - links in every format and time;
 - stream choice;
 - queue and history, including files saved by earlier versions;
 - HTTP server and code, including the old route names;
 - keys and pages, in both languages;
 - the replacement methods for Android 12;
+- "Keep level": the tilt from the sensor, the correction, and the turned video always inside the display;
 - 2 tests against the real YouTube.
 
 **On the network:** YouTube throttles "from start to end" requests heavily (8 MB in 139 s),
@@ -282,7 +284,7 @@ rokid-youtube/
 
 ```powershell
 $env:JAVA_HOME = 'C:\Program Files\Android\Android Studio\jbr'
-.\gradlew.bat :app:testDebugUnitTest                      # 20 tests without network
+.\gradlew.bat :app:testDebugUnitTest                      # 24 tests without network
 .\gradlew.bat :app:testDebugUnitTest -PnetworkTests=1     # + 2 tests against the real YouTube
 .\build-apk.bat -Emulator                                 # debug APK for the emulator
 ```

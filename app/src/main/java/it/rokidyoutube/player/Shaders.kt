@@ -3,11 +3,12 @@ package it.rokidyoutube.player
 /** OpenGL ES 2 programs: all the monochrome rendering happens on the GPU, at almost no cost. */
 object Shaders {
     const val VERTEX = """
+uniform mat4 uPos;
 attribute vec4 aPosition;
 attribute vec2 aUv;
 varying vec2 vUv;
 void main() {
-    gl_Position = aPosition;
+    gl_Position = uPos * aPosition;
     vUv = aUv;
 }
 """

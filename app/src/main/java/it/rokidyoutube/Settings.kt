@@ -46,6 +46,8 @@ object Choices {
     val QUALITY = Choice(Opt("144p", 144), Opt("240p", 240), Opt("360p", 360), Opt("480p", 480), Opt("720p", 720))
     const val QUALITY_DEFAULT = 2
     val LANGUAGE = Choice(Opt("Automatic", "Automatica", 0), Opt("English", 1), Opt("Italiano", 2))
+    /** "Keep level": off, on, or on with the sensor read the other way round (in case the glasses mount it so). */
+    val LEVEL = Choice(Opt("Off", "No", 0), Opt("On", "Sì", 1), Opt("On, reversed", "Sì, al contrario", 2))
 }
 
 data class Settings(
@@ -60,7 +62,12 @@ data class Settings(
     val server: Boolean = true,
     val needCode: Boolean = true,
     val language: Int = 0,
+    val level: Int = 0,
+    /** Tilt of the head, in degrees, that counts as "straight" (set by "Calibrate"). */
+    val levelStraight: Float = 0f,
 ) {
+    val levelOn get() = Choices.LEVEL.value(level) != 0
+    val levelReversed get() = Choices.LEVEL.value(level) == 2
     val styleValue get() = Style.entries[style.coerceIn(0, Style.entries.size - 1)]
     val backgroundValue get() = Background.entries[background.coerceIn(0, Background.entries.size - 1)]
     val brightnessValue get() = Choices.BRIGHTNESS.value(brightness)
@@ -87,6 +94,8 @@ class Prefs(context: Context) {
         server = sp.getBoolean("server", true),
         needCode = sp.getBoolean("needCode", true),
         language = sp.getInt("language", 0),
+        level = sp.getInt("level", 0),
+        levelStraight = sp.getFloat("levelStraight", 0f),
     )
 
     fun save(s: Settings) {
@@ -96,6 +105,7 @@ class Prefs(context: Context) {
             .putBoolean("progress", s.progress).putBoolean("resume", s.resume)
             .putBoolean("server", s.server).putBoolean("needCode", s.needCode)
             .putInt("language", s.language)
+            .putInt("level", s.level).putFloat("levelStraight", s.levelStraight)
             .apply()
     }
 

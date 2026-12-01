@@ -23,9 +23,38 @@ data class RenderParams(
     val brightness: Float = 1f,
     val tint: FloatArray = floatArrayOf(0.31f, 1f, 0.47f),
     val fill: Boolean = false,
+    /** "Keep level": the video is a little smaller, so it fits even when turned. */
+    val level: Boolean = false,
 )
 
 object VideoFit {
+    /** Where the video is drawn: with "Keep level", [rect] made smaller so it fits even when turned. */
+    fun drawRect(viewW: Int, viewH: Int, videoW: Int, videoH: Int, fill: Boolean, level: Boolean): FloatArray {
+        val r = rect(viewW, viewH, videoW, videoH, fill)
+        val w = (r[2] - r[0]).toFloat()
+        val h = (r[3] - r[1]).toFloat()
+        val s = if (level) LevelMath.fitScale(viewW.toFloat(), viewH.toFloat(), w, h) else 1f
+        val cx = (r[0] + r[2]) / 2f
+        val cy = (r[1] + r[3]) / 2f
+        return floatArrayOf(cx - w * s / 2f, cy - h * s / 2f, cx + w * s / 2f, cy + h * s / 2f)
+    }
+
+    /** The area the video can cover: with "Keep level", its bounding box at the largest angle. */
+    fun coverRect(viewW: Int, viewH: Int, videoW: Int, videoH: Int, fill: Boolean, level: Boolean): IntArray {
+        if (!level) return rect(viewW, viewH, videoW, videoH, fill)
+        val r = drawRect(viewW, viewH, videoW, videoH, fill, true)
+        val w = r[2] - r[0]
+        val h = r[3] - r[1]
+        val a = Math.toRadians(LevelMath.MAX_DEG.toDouble())
+        val bw = w * Math.cos(a).toFloat() + h * Math.sin(a).toFloat()
+        val bh = w * Math.sin(a).toFloat() + h * Math.cos(a).toFloat()
+        val cx = (r[0] + r[2]) / 2f
+        val cy = (r[1] + r[3]) / 2f
+        return intArrayOf(
+            (cx - bw / 2f).toInt().coerceAtLeast(0), (cy - bh / 2f).toInt().coerceAtLeast(0),
+            (cx + bw / 2f).toInt().coerceAtMost(viewW), (cy + bh / 2f).toInt().coerceAtMost(viewH),
+        )
+    }
     /** Rectangle (left, top, right, bottom) of the video in the view, keeping the aspect ratio. */
     fun rect(viewW: Int, viewH: Int, videoW: Int, videoH: Int, fill: Boolean): IntArray {
         if (fill || videoW <= 0 || videoH <= 0) return intArrayOf(0, 0, viewW, viewH)
@@ -54,6 +83,8 @@ class VideoRenderer(private val onSurface: (Surface) -> Unit, private val reques
     @Volatile var params = RenderParams()
     @Volatile var videoWidth = 0
     @Volatile var videoHeight = 0
+    /** "Keep level": how far to turn the video, counterclockwise, in degrees. */
+    @Volatile var levelAngle = 0f
     @Volatile var fps = 0
         private set
 
@@ -146,12 +177,12 @@ class VideoRenderer(private val onSurface: (Surface) -> Unit, private val reques
         GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT)
         if (!hasFrame) return
 
-        val r = VideoFit.rect(viewW, viewH, videoWidth, videoHeight, p.fill)
-        val rw = r[2] - r[0]
-        val rh = r[3] - r[1]
-        GLES20.glViewport(r[0], viewH - r[3], rw, rh)
+        val r = VideoFit.drawRect(viewW, viewH, videoWidth, videoHeight, p.fill, p.level)
+        val rw = (r[2] - r[0]).toInt()
+        val angle = if (p.level) levelAngle else 0f
         GLES20.glUseProgram(program)
         bindQuad(program)
+        GLES20.glUniformMatrix4fv(loc(program, "uPos"), 1, false, LevelMath.quadMatrix(viewW.toFloat(), viewH.toFloat(), r, angle), 0)
         GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
         GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, oesTex)
         GLES20.glUniform1i(loc(program, "uTex"), 0)
@@ -177,6 +208,7 @@ class VideoRenderer(private val onSurface: (Surface) -> Unit, private val reques
         GLES20.glViewport(0, 0, MEASURE_W, MEASURE_H)
         GLES20.glUseProgram(lumaProgram)
         bindQuad(lumaProgram)
+        GLES20.glUniformMatrix4fv(loc(lumaProgram, "uPos"), 1, false, IDENTITY, 0)
         GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
         GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, oesTex)
         GLES20.glUniform1i(loc(lumaProgram, "uTex"), 0)
@@ -266,5 +298,6 @@ class VideoRenderer(private val onSurface: (Surface) -> Unit, private val reques
         private const val TAG = "YTLite"
         private const val MEASURE_W = 32
         private const val MEASURE_H = 24
+        private val IDENTITY = floatArrayOf(1f, 0f, 0f, 0f, 0f, 1f, 0f, 0f, 0f, 0f, 1f, 0f, 0f, 0f, 0f, 1f)
     }
 }

@@ -28,6 +28,8 @@ class OverlayView(context: Context) : View(context) {
             invalidate()
         }
     var fillScreen = false
+    /** "Keep level": the time bar and the Display panel leave room for the turned video. */
+    var level = false
     var videoWidth = 0
     var videoHeight = 0
 
@@ -178,7 +180,7 @@ class OverlayView(context: Context) : View(context) {
 
     /** Only the selected row and its two neighbours, below the video: the effect stays visible. */
     private fun drawCompact(c: Canvas, p: Page, w: Float, h: Float, s: Float) {
-        val video = VideoFit.rect(width, height, videoWidth, videoHeight, fillScreen)
+        val video = VideoFit.coverRect(width, height, videoWidth, videoHeight, fillScreen, level)
         val below = h - video[3]
         val panelH = 150f * s
         val top = if (below >= panelH) video[3].toFloat() else h - panelH
@@ -223,7 +225,7 @@ class OverlayView(context: Context) : View(context) {
 
     /** Below the video (or at the bottom, if the video fills everything): elapsed time, total and pause. */
     private fun drawProgress(c: Canvas, pr: Progress, w: Float, h: Float, s: Float) {
-        val video = VideoFit.rect(width, height, videoWidth, videoHeight, fillScreen)
+        val video = VideoFit.coverRect(width, height, videoWidth, videoHeight, fillScreen, level)
         val pad = 16f * s
         val barH = 4f * s
         val textH = 22f * s
