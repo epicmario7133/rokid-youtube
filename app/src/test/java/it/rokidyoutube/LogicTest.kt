@@ -294,7 +294,7 @@ class LogicTest {
         val items = SettingsList.items(s, levelSensor = true)
         // The same settings as the glasses' menus, without the server and the code.
         assertEquals(
-            listOf("style", "background", "brightness", "tint", "size", "level", "quality", "audioOnly", "repeat", "resume", "progress", "language"),
+            listOf("style", "background", "brightness", "size", "screenOff", "level", "quality", "audioOnly", "repeat", "resume", "progress", "language"),
             items.map { it.key },
         )
         assertTrue(items.none { it.key == "server" || it.key == "needCode" })
@@ -310,6 +310,11 @@ class LogicTest {
         assertNull(SettingsList.set(s, "server", 0))
         assertEquals(true, SettingsList.set(s, "audioOnly", 1)!!.audioOnly)
         assertEquals(360, SettingsList.set(s, "quality", 2)!!.maxHeight)
+        assertEquals(60_000L, SettingsList.set(s, "screenOff", 3)!!.screenOffMs)
+        // "System" with the glasses' own time, when it is known.
+        assertEquals("System (30 s)", SettingsList.items(s, true, systemScreenOffMs = 30_000).first { it.key == "screenOff" }.options[0])
+        assertEquals("System", SettingsList.items(s, true).first { it.key == "screenOff" }.options[0])
+        assertEquals(listOf("15 s", "2 min", "1 min 30 s", "never"), listOf(15_000L, 120_000L, 90_000L, Int.MAX_VALUE.toLong()).map(Choices::duration))
         // No tilt sensor: "Keep level" shown but not changeable.
         assertFalse(SettingsList.items(s, levelSensor = false).first { it.key == "level" }.enabled)
         // In the glasses' language.
@@ -329,6 +334,14 @@ class LogicTest {
         assertFalse(Power.keepScreenOn(hasVideo = false, failed = false, loading = false, wantsToPlay = true, picture = true))  // menu pages
         assertFalse(Power.keepScreenOn(hasVideo = true, failed = true, loading = false, wantsToPlay = true, picture = true))    // error page
         assertFalse(Power.keepScreenOn(hasVideo = true, failed = false, loading = false, wantsToPlay = true, picture = false))  // Music only
+
+        // "Display off after", when no video is watched. The app holds the display only for what
+        // Android's own time (counted again when the app lets go) does not cover.
+        assertEquals(0L, Power.holdMs(timeoutMs = 0, systemMs = 30_000))          // System
+        assertEquals(45_000L, Power.holdMs(timeoutMs = 60_000, systemMs = 15_000))  // longer than the glasses' time
+        assertEquals(0L, Power.holdMs(timeoutMs = 15_000, systemMs = 300_000))     // shorter: the window asks Android
+        assertEquals(Long.MAX_VALUE, Power.holdMs(timeoutMs = -1, systemMs = 15_000))  // Never
+        assertEquals(0L, Power.holdMs(timeoutMs = 60_000, systemMs = 0))           // the glasses' time unknown
 
         // "Music only" goes on in the background, also when paused (it can be resumed from the phone).
         assertTrue(Power.playInBackground(hasVideo = true, failed = false, audioOnly = true))

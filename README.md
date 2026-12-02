@@ -143,7 +143,7 @@ title:
 | Queue / History | Lists: tap a video to watch it. |
 | Download for offline | Saves the video playing on the glasses. Next to it: how far it got, or "saved". |
 | Offline videos | The saved videos: see [Offline videos](#offline-videos). |
-| Display | Style, background, brightness, color and size. The video stays visible behind. |
+| Display | Style, background, brightness, size and when the display turns off. The video stays visible behind. |
 | Playback | Maximum quality, Music only, Repeat, "Resume where you left off" and an always-visible time bar. |
 | Phone | Server on/off, code yes/no, new code. |
 | Information | Video and format, frames per second, buffer, address, last key received, head tilt, the sensors on the glasses. |
@@ -165,8 +165,8 @@ Always dark":
 | Style | Normal, High contrast, Outlines | "High contrast" turns off the dark tones, so you see more through the lens. "Outlines" keeps only the edges. |
 | Background | Like the video, Always dark, Always inverted | "Always dark" inverts bright scenes (slides, white pages, tutorials), so the background stays transparent. |
 | Brightness | 25-100% | |
-| Color | Green, White | If it looks faint on the glasses, try White. |
 | Size | Fit, Full screen | |
+| Display off after | System, 15 s, 30 s, 1 min, 5 min, 10 min, Never | When no video plays (paused, menu pages, Music only); during a video the display stays on. "System" is the glasses' own time, shown next to it. Counted from the last touch or request from the phone. |
 | Keep level | Off, On, On (reversed) | Turns the video against the sideways tilt of your head, with the gravity sensor, up to 30°, so it stays level with the world. The video is a little smaller, so it always fits. "Calibrate: head straight" sets the straight position and shows the live tilt. If the video turns the wrong way, choose "On, reversed". |
 
 **Maximum quality**: 144p, 240p, **360p** (default), 480p or 720p.
@@ -249,7 +249,7 @@ What uses the most battery, and what to do about it:
 
 | What | Advice |
 |---|---|
-| The display | **Brightness** 50% or less (it is 100% by default). **Style** "High contrast" or "Outlines": fewer pixels lit. **Size** "Fit": the bands stay off. |
+| The display | **Display off after** 15 or 30 s. **Brightness** 50% or less (it is 100% by default). **Style** "High contrast" or "Outlines": fewer pixels lit. **Size** "Fit": the bands stay off. |
 | Just listening | **Music only**: no picture, less data, and it goes on with the display off. |
 | The Wi-Fi | **Offline videos**, downloaded while the glasses charge, play with no network. **240p** if the Wi-Fi is weak. |
 | The phone page | Close it, or lock the phone, when you don't need it: while it is open it asks the glasses for news, every second while a video plays and every 3 s otherwise. |
@@ -257,8 +257,8 @@ What uses the most battery, and what to do about it:
 
 What the app does by itself:
 - **The display is kept on only while a video plays.** Paused, on the menu pages, after an error
-  or with Music only, the glasses' own timeout turns it off. A video started from the phone turns
-  it on again.
+  or with Music only, it turns off after "Display off after" (by default the glasses' own
+  timeout). A video started from the phone turns it on again.
 - **The Wi-Fi downloads in bursts.** The buffer fills up to 2 minutes, then waits until 30
   seconds are left: at 360p, about 6 MB at a time and then over a minute of rest, instead of a
   small piece every 15 seconds.
@@ -308,10 +308,10 @@ $env:JAVA_HOME = 'C:\Program Files\Android\Android Studio\jbr'
 | "YouTube gives this video only in pieces, so it cannot be saved" | It happens with some videos just uploaded: try again in a few days. |
 | "The saved video cannot be read" | The file is damaged or was deleted by hand: delete it from "Offline videos" and download it again. |
 | A download stays "waiting" | Downloads go one at a time, in order. They continue only while the app is open. |
-| The display turns off on the menu or with the video paused | It is the glasses' timeout: the app keeps the display on only while a video plays, to save battery. A tap on the touchpad turns it on. |
+| The display turns off on the menu or with the video paused | The app keeps the display on only while a video plays, to save battery. To keep it on longer: Display → Display off after. A tap on the touchpad turns it on. |
 | "Music only" stops with the display off | Android closed the app. Check that the "YT Lite · Music only" notification appears; some systems close apps in the background anyway. |
 | "This format cannot be decoded" | Try another quality: it changes the chosen format. |
-| Faint image | Color White, Brightness 100%. |
+| Faint image | Brightness 100%. |
 | It covers too much of the view | Style "High contrast" or "Outlines", or a lower Brightness. |
 | A touchpad key does nothing | Menu → Information → "last key", to see what arrives. |
 
@@ -353,6 +353,10 @@ debug APK and the real YouTube:**
 debug APK and the real YouTube:**
 - the display turns off by itself after the timeout on the home page and with the video paused,
   stays on while a video plays, and turns on when a video is started from the phone;
+- "Display off after", measured: 15 s with the system at 5 min, off after 16 s; 1 min with the
+  system at 15 s, off after 62 s; 30 s with a touchpad key after 20 s, off after 52 s; Never, still
+  on after 60 s; 15 s after pausing a video from the phone, off after 16 s; System, the glasses'
+  15 s;
 - the home page with nothing happening: 4 frames drawn in 10 seconds;
 - the Wi-Fi traffic every 5 s with a 360p video: 6 MB at the start, then 85 s with nothing, then
   4 MB;

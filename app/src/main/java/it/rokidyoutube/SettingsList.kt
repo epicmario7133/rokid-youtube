@@ -18,7 +18,8 @@ object SettingsList {
         val help: String = "",
     )
 
-    fun items(s: Settings, levelSensor: Boolean): List<Item> {
+    /** [systemScreenOffMs]: the glasses' own display timeout (0 if unknown), shown next to "System". */
+    fun items(s: Settings, levelSensor: Boolean, systemScreenOffMs: Long = 0): List<Item> {
         val display = tr("Display", "Schermo")
         val playback = tr("Playback", "Riproduzione")
         val general = tr("General", "Generale")
@@ -41,8 +42,15 @@ object SettingsList {
                 "brightness", display, tr("Brightness", "Luminosità"), labels(Choices.BRIGHTNESS), Choices.BRIGHTNESS.clamp(s.brightness),
                 help = tr("Lower, it uses less battery.", "Più bassa consuma meno batteria."),
             ),
-            Item("tint", display, tr("Color", "Colore"), labels(Choices.TINT), Choices.TINT.clamp(s.tint)),
             Item("size", display, tr("Size", "Dimensione"), labels(Choices.SIZE), Choices.SIZE.clamp(s.size)),
+            Item(
+                "screenOff", display, tr("Display off after", "Spegni schermo dopo"),
+                Choices.screenOffLabels(systemScreenOffMs), Choices.SCREEN_OFF.clamp(s.screenOff),
+                help = tr(
+                    "When no video plays: during a video the display stays on. Shorter, it uses less battery.",
+                    "Quando non va un video: durante un video lo schermo resta acceso. Più breve consuma meno batteria.",
+                ),
+            ),
             Item(
                 "level", display, tr("Keep level", "Video sempre dritto"), labels(Choices.LEVEL), Choices.LEVEL.clamp(s.level),
                 enabled = levelSensor,
@@ -83,8 +91,8 @@ object SettingsList {
             "style" -> if (fits(Style.entries.size)) s.copy(style = index) else null
             "background" -> if (fits(Background.entries.size)) s.copy(background = index) else null
             "brightness" -> if (fits(Choices.BRIGHTNESS.size)) s.copy(brightness = index) else null
-            "tint" -> if (fits(Choices.TINT.size)) s.copy(tint = index) else null
             "size" -> if (fits(Choices.SIZE.size)) s.copy(size = index) else null
+            "screenOff" -> if (fits(Choices.SCREEN_OFF.size)) s.copy(screenOff = index) else null
             "level" -> if (fits(Choices.LEVEL.size)) s.copy(level = index) else null
             "quality" -> if (fits(Choices.QUALITY.size)) s.copy(quality = index) else null
             "audioOnly" -> if (fits(2)) s.copy(audioOnly = index == 1) else null

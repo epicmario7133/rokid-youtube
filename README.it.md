@@ -149,7 +149,7 @@ titolo:
 | Coda / Cronologia | Elenchi: tocca un video per vederlo. |
 | Scarica per offline | Salva sugli occhiali il video in corso. Accanto: a che punto è, oppure "salvato". |
 | Video offline | I video salvati: vedi [Video offline](#video-offline). |
-| Schermo | Stile, sfondo, luminosità, colore e dimensione. Il video resta visibile dietro. |
+| Schermo | Stile, sfondo, luminosità, dimensione e quando si spegne lo schermo. Il video resta visibile dietro. |
 | Riproduzione | Qualità massima, Solo musica, Ripeti, "Riprendi da dove eri" e barra del tempo sempre visibile. |
 | Telefono | Server acceso/spento, codice sì/no, nuovo codice. |
 | Informazioni | Video e formato, fotogrammi al secondo, buffer, indirizzo, ultimo tasto ricevuto, inclinazione della testa, i sensori degli occhiali. |
@@ -171,8 +171,8 @@ scuro":
 | Stile | Normale, Contrasto alto, Contorni | "Contrasto alto" spegne i toni scuri, quindi attraverso la lente si vede di più. "Contorni" lascia solo i bordi. |
 | Sfondo | Come il video, Sempre scuro, Sempre invertito | "Sempre scuro" inverte le scene chiare (slide, pagine bianche, tutorial), così lo sfondo resta trasparente. |
 | Luminosità | 25-100% | |
-| Colore | Verde, Bianco | Se sugli occhiali sembra fioco, prova Bianco. |
 | Dimensione | Adatta, Tutto lo schermo | |
+| Spegni schermo dopo | Sistema, 15 s, 30 s, 1 min, 5 min, 10 min, Mai | Quando non va un video (pausa, pagine del menu, Solo musica); durante un video lo schermo resta acceso. "Sistema" è il tempo degli occhiali, indicato accanto. Conta dall'ultimo tocco o dall'ultima richiesta dal telefono. |
 | Video sempre dritto | No, Sì, Sì al contrario | Gira il video al contrario dell'inclinazione laterale della testa, con il sensore di gravità, fino a 30°: così resta dritto rispetto al mondo. Il video è un po' più piccolo, per starci sempre tutto. "Calibra: testa dritta" fissa la posizione dritta e mostra l'inclinazione in diretta. Se il video gira dal lato sbagliato, scegli "Sì, al contrario". |
 
 **Qualità massima**: 144p, 240p, **360p** (predefinita), 480p o 720p.
@@ -256,7 +256,7 @@ Cosa consuma di più, e cosa fare:
 
 | Cosa | Consiglio |
 |---|---|
-| Il display | **Luminosità** 50% o meno (di base è 100%). **Stile** "Contrasto alto" o "Contorni": meno pixel accesi. **Dimensione** "Adatta": le bande restano spente. |
+| Il display | **Spegni schermo dopo** 15 o 30 s. **Luminosità** 50% o meno (di base è 100%). **Stile** "Contrasto alto" o "Contorni": meno pixel accesi. **Dimensione** "Adatta": le bande restano spente. |
 | Solo ascolto | **Solo musica**: niente immagine, meno dati, e continua a schermo spento. |
 | Il Wi-Fi | I **video offline**, scaricati mentre gli occhiali sono in carica, vanno senza rete. **240p** se il Wi-Fi è debole. |
 | La pagina del telefono | Chiudila, o blocca il telefono, quando non serve: finché è aperta chiede notizie agli occhiali, ogni secondo mentre va un video e ogni 3 s altrimenti. |
@@ -264,8 +264,8 @@ Cosa consuma di più, e cosa fare:
 
 Cosa fa l'app da sola:
 - **Lo schermo resta acceso solo mentre va un video.** In pausa, sulle pagine del menu, dopo un
-  errore o con Solo musica, lo spegne il timeout degli occhiali. Un video fatto partire dal
-  telefono lo riaccende.
+  errore o con Solo musica, si spegne dopo il tempo di "Spegni schermo dopo" (di base quello
+  degli occhiali). Un video fatto partire dal telefono lo riaccende.
 - **Il Wi-Fi scarica a raffiche.** Il buffer si riempie fino a 2 minuti, poi aspetta che ne
   restino 30 secondi: a 360p, circa 6 MB alla volta e poi più di un minuto di riposo, invece di
   un pezzetto ogni 15 secondi.
@@ -314,10 +314,10 @@ $env:JAVA_HOME = 'C:\Program Files\Android\Android Studio\jbr'
 | "YouTube dà questo video solo a pezzi, quindi non si può salvare" | Succede con alcuni video appena caricati: riprova tra qualche giorno. |
 | "Il video salvato non si riesce a leggere" | Il file è rovinato o è stato cancellato a mano: eliminalo da "Video offline" e scaricalo di nuovo. |
 | Uno scaricamento resta "in attesa" | Gli scaricamenti vanno uno alla volta, in ordine. Proseguono solo con l'app aperta. |
-| Lo schermo si spegne sul menu o con il video in pausa | È il timeout degli occhiali: l'app tiene acceso lo schermo solo mentre va un video, per risparmiare batteria. Un tocco sul touchpad lo riaccende. |
+| Lo schermo si spegne sul menu o con il video in pausa | L'app tiene acceso lo schermo solo mentre va un video, per risparmiare batteria. Per tenerlo acceso più a lungo: Schermo → Spegni schermo dopo. Un tocco sul touchpad lo riaccende. |
 | "Solo musica" si ferma a schermo spento | Android ha chiuso l'app. Controlla che compaia la notifica "YT Lite · Solo musica"; alcuni sistemi chiudono comunque le app in sottofondo. |
 | "Questo formato non si riesce a decodificare" | Prova un'altra qualità: cambia il formato scelto. |
-| Immagine fioca | Colore Bianco, Luminosità 100%. |
+| Immagine fioca | Luminosità 100%. |
 | Copre troppo la vista | Stile "Contrasto alto" o "Contorni", oppure Luminosità più bassa. |
 | Un tasto del touchpad non fa niente | Menu → Informazioni → "ultimo tasto", per vedere cosa arriva. |
 
@@ -359,6 +359,10 @@ debug e YouTube vero:**
 di debug e YouTube vero:**
 - lo schermo si spegne da solo dopo il timeout sulla pagina iniziale e con il video in pausa,
   resta acceso mentre va un video e si accende quando un video parte dal telefono;
+- "Spegni schermo dopo", misurato: 15 s con il sistema a 5 min, spento dopo 16 s; 1 min con il
+  sistema a 15 s, spento dopo 62 s; 30 s con un tasto del touchpad dopo 20 s, spento dopo 52 s;
+  Mai, ancora acceso dopo 60 s; 15 s dopo aver messo in pausa un video dal telefono, spento dopo
+  16 s; Sistema, i 15 s degli occhiali;
 - la pagina iniziale senza attività: 4 fotogrammi disegnati in 10 secondi;
 - il traffico Wi-Fi ogni 5 s con un video a 360p: 6 MB all'inizio, poi 85 s senza niente, poi
   4 MB;

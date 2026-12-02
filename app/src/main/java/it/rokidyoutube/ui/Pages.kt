@@ -39,6 +39,8 @@ data class AppState(
     val currentLive: Boolean = false,
     /** "340 MB used · 12.3 GB free". */
     val storage: String = "",
+    /** The glasses' own display timeout, in ms (0 if unknown): shown next to "System". */
+    val systemScreenOffMs: Long = 0,
 )
 
 object Pages {
@@ -262,8 +264,8 @@ object Pages {
                 Row("style", tr("Style", "Stile"), st.styleValue.label),
                 Row("background", tr("Background", "Sfondo"), st.backgroundValue.label),
                 Row("brightness", tr("Brightness", "Luminosità"), Choices.BRIGHTNESS.label(st.brightness)),
-                Row("tint", tr("Color", "Colore"), Choices.TINT.label(st.tint)),
                 Row("size", tr("Size", "Dimensione"), Choices.SIZE.label(st.size)),
+                Row("screenOff", tr("Display off after", "Spegni schermo dopo"), Choices.screenOffLabels(s.systemScreenOffMs)[Choices.SCREEN_OFF.clamp(st.screenOff)]),
                 Row("level", tr("Keep level", "Video sempre dritto"), level, enabled = s.levelSensor),
                 Row("level_calibrate", tr("Calibrate: head straight", "Calibra: testa dritta"), tilt, enabled = s.levelSensor && st.levelOn),
                 back(),
@@ -276,6 +278,10 @@ object Pages {
                 tr(
                     "\"Always dark\" inverts bright scenes (slides, white pages): the background stays transparent.",
                     "\"Sempre scuro\" inverte le scene chiare (slide, pagine bianche): lo sfondo resta trasparente.",
+                ),
+                tr(
+                    "\"Display off after\": when no video plays. During a video the display stays on.",
+                    "\"Spegni schermo dopo\": quando non va un video. Durante un video lo schermo resta acceso.",
                 ),
                 tr(
                     "\"Keep level\" turns the video against the tilt of your head. If it turns the wrong way, choose \"On, reversed\".",

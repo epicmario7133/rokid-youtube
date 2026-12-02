@@ -21,6 +21,7 @@ data class RenderParams(
     val style: Style = Style.NORMAL,
     val background: Background = Background.ORIGINAL,
     val brightness: Float = 1f,
+    /** The glasses' display is green only: any color shows as green there. This green is for other screens. */
     val tint: FloatArray = floatArrayOf(0.31f, 1f, 0.47f),
     val fill: Boolean = false,
     /** "Keep level": the video is a little smaller, so it fits even when turned. */

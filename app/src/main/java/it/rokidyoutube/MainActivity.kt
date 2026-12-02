@@ -1,5 +1,6 @@
 package it.rokidyoutube
 
+import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.Context
 import android.graphics.Color
@@ -11,8 +12,10 @@ import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
 import android.os.SystemClock
+import android.provider.Settings as SystemSettings
 import android.util.Log
 import android.view.KeyEvent
+import android.view.MotionEvent
 import android.view.View
 import android.view.WindowInsets
 import android.view.WindowInsetsController
@@ -123,6 +126,12 @@ class MainActivity : Activity(), InputSink, Player.Listener, RemoteControl {
     /** The service that keeps the app alive for "Music only" in the background is running. */
     private var serviceOn = false
     private var serviceTitle = ""
+    /** "Display off after" counts from here: a key, a request from the phone, the app back on screen, a video that stops. */
+    private var lastActivity = SystemClock.uptimeMillis()
+    private var videoKept = false
+    private val powerCheck = Runnable { updatePower() }
+    /** The time the window asks Android for (see setWindowTimeout); null: never set. */
+    private var windowTimeout: Long? = null
 
     private var lastKey = ""
     private var showProgressUntil = 0L
@@ -251,13 +260,14 @@ class MainActivity : Activity(), InputSink, Player.Listener, RemoteControl {
 
     /** Runs on the main thread and waits (at most 2 s): for the phone's requests. */
     private fun onMain(block: () -> Any?): Any? {
-        if (Looper.myLooper() == Looper.getMainLooper()) return block().also { updatePower(fromPhone = true) }
+        if (Looper.myLooper() == Looper.getMainLooper()) return block().also { lastActivity = SystemClock.uptimeMillis(); updatePower(fromPhone = true) }
         val latch = CountDownLatch(1)
         var result: Any? = null
         var error: Throwable? = null
         handler.post {
             try {
                 result = block()
+                lastActivity = SystemClock.uptimeMillis()
                 updatePower(fromPhone = true)
             } catch (t: Throwable) {
                 error = t
@@ -468,7 +478,7 @@ class MainActivity : Activity(), InputSink, Player.Listener, RemoteControl {
 
     // ------------------------------------------------------------------ settings from the phone
 
-    override fun settings(): JSONObject = RemoteApi.settingsJson(SettingsList.items(settings, headLevel.available))
+    override fun settings(): JSONObject = RemoteApi.settingsJson(SettingsList.items(settings, headLevel.available, systemScreenOff()))
 
     override fun setSetting(key: String, value: Int): String? {
         if (key == "level" && !headLevel.available) {
@@ -480,7 +490,7 @@ class MainActivity : Activity(), InputSink, Player.Listener, RemoteControl {
         if (key == "level" && !settings.levelOn && s.levelOn) calibrateNext = true
         update(s)
         refresh()
-        SettingsList.items(settings, headLevel.available).firstOrNull { it.key == key }?.let {
+        SettingsList.items(settings, headLevel.available, systemScreenOff()).firstOrNull { it.key == key }?.let {
             overlay.showToast(it.label + ": " + it.options[it.value])
         }
         return null
@@ -622,21 +632,33 @@ class MainActivity : Activity(), InputSink, Player.Listener, RemoteControl {
     }
 
     /**
-     * Battery. The display stays on only while a video with a picture plays or loads; with
-     * "Music only" a foreground service lets the music go on with the display off, and the
-     * player keeps the processor (and the Wi-Fi) awake while it plays. [fromPhone]: a request
-     * from the phone page, which turns the display on when there is something to see.
+     * Battery. The display stays on while a video with a picture plays or loads; otherwise for
+     * "Display off after" (or the glasses' own time). With "Music only" a foreground service
+     * lets the music go on with the display off, and the player keeps the processor (and the
+     * Wi-Fi) awake while it plays. [fromPhone]: a request from the phone page, which turns the
+     * display on when there is something to see.
      */
     private fun updatePower(fromPhone: Boolean = false) {
         val v = current
         val failed = errorMessage.isNotEmpty()
-        val keep = Power.keepScreenOn(
+        val video = Power.keepScreenOn(
             hasVideo = v != null,
             failed = failed,
             loading = loading,
             wantsToPlay = player.wantsToPlay,
             picture = !settings.audioOnly && loaded?.hasPicture != false,
         )
+        val now = SystemClock.uptimeMillis()
+        // The time counts from when the video stops (paused, ended, closed).
+        if (video || videoKept) lastActivity = now
+        videoKept = video
+        val timeout = settings.screenOffMs
+        val hold = Power.holdMs(timeout, systemScreenOff())
+        val awake = now - lastActivity < hold
+        handler.removeCallbacks(powerCheck)
+        if (awake && hold != Long.MAX_VALUE) handler.postAtTime(powerCheck, lastActivity + hold + 50)
+        setWindowTimeout(if (timeout > 0) timeout else -1)
+        val keep = video || awake
         if (keep != screenKept) {
             screenKept = keep
             if (keep) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -667,14 +689,46 @@ class MainActivity : Activity(), InputSink, Player.Listener, RemoteControl {
 
         if (fromPhone) {
             val pm = getSystemService(PowerManager::class.java) ?: return
-            if (Power.wakeForPhone(pm.isInteractive, keep, background, serviceOn, loading || player.wantsToPlay)) {
+            if (Power.wakeForPhone(pm.isInteractive, video, background, serviceOn, loading || player.wantsToPlay)) {
                 // Still the way for an app to turn the display on by itself; the lock ends after 3 s.
                 @Suppress("DEPRECATION")
                 val flags = PowerManager.SCREEN_BRIGHT_WAKE_LOCK or PowerManager.ACQUIRE_CAUSES_WAKEUP
                 pm.newWakeLock(flags, "YTLite:phone").acquire(3_000)
+            } else if (pm.isInteractive && timeout > 0 && !keep) {
+                // "Display off after" counts from this request too: Android counts its time
+                // again when a lock like this one goes (the request is not a touch for Android).
+                @Suppress("DEPRECATION")
+                val flags = PowerManager.SCREEN_DIM_WAKE_LOCK or PowerManager.ON_AFTER_RELEASE
+                pm.newWakeLock(flags, "YTLite:phone").apply {
+                    acquire(1_000)
+                    release()
+                }
             }
         }
     }
+
+    /**
+     * The glasses' own display timeout would keep the display on longer than "Display off
+     * after": the window asks Android for a shorter time ([ms]; -1: the system's), through a
+     * field of the window that Android does not list for apps. Without it, the longer time
+     * stays (the display is kept on at least as long as chosen, through FLAG_KEEP_SCREEN_ON).
+     */
+    @SuppressLint("DiscouragedPrivateApi", "PrivateApi")
+    private fun setWindowTimeout(ms: Long) {
+        if (windowTimeout == ms) return
+        windowTimeout = ms
+        try {
+            val lp = window.attributes
+            WindowManager.LayoutParams::class.java.getField("userActivityTimeout").setLong(lp, ms)
+            window.attributes = lp
+        } catch (e: ReflectiveOperationException) {
+            Log.w(TAG, "Display timeout not set", e)
+        }
+    }
+
+    /** The glasses' own display timeout, in ms (0 if unknown). */
+    private fun systemScreenOff(): Long =
+        runCatching { SystemSettings.System.getLong(contentResolver, SystemSettings.System.SCREEN_OFF_TIMEOUT) }.getOrDefault(0L)
 
     override fun onFinished() {
         current?.let {
@@ -817,7 +871,6 @@ class MainActivity : Activity(), InputSink, Player.Listener, RemoteControl {
             style = s.styleValue,
             background = s.backgroundValue,
             brightness = s.brightnessValue,
-            tint = s.tintValue,
             fill = s.fillScreen,
             level = s.levelOn && headLevel.available,
         )
@@ -884,6 +937,7 @@ class MainActivity : Activity(), InputSink, Player.Listener, RemoteControl {
         currentDownload = current?.let { offline.get(it.id) },
         currentLive = current?.live == true,
         storage = storageLine(),
+        systemScreenOffMs = if (menu.screen == Screen.DISPLAY) systemScreenOff() else 0,
     )
 
     private fun infoLines(): List<String> {
@@ -1045,8 +1099,8 @@ class MainActivity : Activity(), InputSink, Player.Listener, RemoteControl {
             id == "style" -> update(s.nextStyle())
             id == "background" -> update(s.nextBackground())
             id == "brightness" -> update(s.copy(brightness = Choices.BRIGHTNESS.next(s.brightness)))
-            id == "tint" -> update(s.copy(tint = Choices.TINT.next(s.tint)))
             id == "size" -> update(s.copy(size = Choices.SIZE.next(s.size)))
+            id == "screenOff" -> update(s.copy(screenOff = Choices.SCREEN_OFF.next(s.screenOff)))
             id == "level" -> {
                 if (!s.levelOn) calibrateNext = true      // just turned on: the head is straight now
                 update(s.copy(level = Choices.LEVEL.next(s.level)))
@@ -1075,6 +1129,7 @@ class MainActivity : Activity(), InputSink, Player.Listener, RemoteControl {
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (event.action != KeyEvent.ACTION_DOWN && event.action != KeyEvent.ACTION_UP) return super.dispatchKeyEvent(event)
         val down = event.action == KeyEvent.ACTION_DOWN
+        if (down) touched()
         if (down && event.repeatCount == 0) {
             lastKey = KeyEvent.keyCodeToString(event.keyCode).removePrefix("KEYCODE_") + tr(" from ", " da ") + (event.device?.name ?: "?")
         }
@@ -1082,9 +1137,21 @@ class MainActivity : Activity(), InputSink, Player.Listener, RemoteControl {
         return super.dispatchKeyEvent(event)
     }
 
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        if (event.actionMasked == MotionEvent.ACTION_DOWN) touched()
+        return super.dispatchTouchEvent(event)
+    }
+
+    /** A key or a touch: "Display off after" starts again. */
+    private fun touched() {
+        lastActivity = SystemClock.uptimeMillis()
+        if (!screenKept && settings.screenOffMs != 0L) updatePower()
+    }
+
     override fun onResume() {
         super.onResume()
         resumed = true
+        lastActivity = SystemClock.uptimeMillis()
         updateLevelSensor()
         glView.onResume()
         hideSystemBars()

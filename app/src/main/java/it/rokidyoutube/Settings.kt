@@ -40,7 +40,6 @@ enum class Background(private val en: String, private val ita: String) {
 
 object Choices {
     val BRIGHTNESS = Choice(Opt("25%", 0.25f), Opt("50%", 0.5f), Opt("75%", 0.75f), Opt("100%", 1f))
-    val TINT = Choice(Opt("Green", "Verde", floatArrayOf(0.31f, 1f, 0.47f)), Opt("White", "Bianco", floatArrayOf(1f, 1f, 1f)))
     val SIZE = Choice(Opt("Fit", "Adatta", false), Opt("Full screen", "Tutto lo schermo", true))
     /** Maximum video height: the display is 480 pixels wide, 360p is more than enough. */
     val QUALITY = Choice(Opt("144p", 144), Opt("240p", 240), Opt("360p", 360), Opt("480p", 480), Opt("720p", 720))
@@ -52,13 +51,36 @@ object Choices {
     val REPEAT = Choice(Opt("Off", "No", 0), Opt("This video", "Questo video", 1), Opt("The whole queue", "Tutta la coda", 2))
     const val REPEAT_ONE = 1
     const val REPEAT_ALL = 2
+    /**
+     * "Display off after", when no video is watched, in ms: 0 the glasses' own time, -1 never
+     * (while the app is open).
+     */
+    val SCREEN_OFF = Choice(
+        Opt("System", "Sistema", 0L), Opt("15 s", 15_000L), Opt("30 s", 30_000L), Opt("1 min", 60_000L),
+        Opt("5 min", 300_000L), Opt("10 min", 600_000L), Opt("Never", "Mai", -1L),
+    )
+
+    /** The labels of [SCREEN_OFF], the first one with the glasses' own time ([systemMs], 0 if unknown): "System (1 min)". */
+    fun screenOffLabels(systemMs: Long): List<String> = SCREEN_OFF.entries.mapIndexed { i, o ->
+        if (i == 0 && systemMs > 0) "${o.label} (${duration(systemMs)})" else o.label
+    }
+
+    /** "15 s", "1 min", "1 min 30 s"; a day or more is "never" (some systems keep the display on so). */
+    fun duration(ms: Long): String {
+        val s = ms / 1000
+        return when {
+            s >= 86_400 -> tr("never", "mai")
+            s < 60 -> "$s s"
+            s % 60 == 0L -> "${s / 60} min"
+            else -> "${s / 60} min ${s % 60} s"
+        }
+    }
 }
 
 data class Settings(
     val style: Int = 0,
     val background: Int = 0,
     val brightness: Int = 3,
-    val tint: Int = 0,
     val size: Int = 0,
     val quality: Int = Choices.QUALITY_DEFAULT,
     val progress: Boolean = false,
@@ -73,14 +95,16 @@ data class Settings(
     val audioOnly: Boolean = false,
     /** [Choices.REPEAT]. */
     val repeat: Int = 0,
+    /** [Choices.SCREEN_OFF]. */
+    val screenOff: Int = 0,
 ) {
+    val screenOffMs get() = Choices.SCREEN_OFF.value(screenOff)
     val repeatValue get() = Choices.REPEAT.value(repeat)
     val levelOn get() = Choices.LEVEL.value(level) != 0
     val levelReversed get() = Choices.LEVEL.value(level) == 2
     val styleValue get() = Style.entries[style.coerceIn(0, Style.entries.size - 1)]
     val backgroundValue get() = Background.entries[background.coerceIn(0, Background.entries.size - 1)]
     val brightnessValue get() = Choices.BRIGHTNESS.value(brightness)
-    val tintValue get() = Choices.TINT.value(tint)
     val fillScreen get() = Choices.SIZE.value(size)
     val maxHeight get() = Choices.QUALITY.value(quality)
 
@@ -95,7 +119,6 @@ class Prefs(context: Context) {
         style = sp.getInt("style", 0),
         background = sp.getInt("background", 0),
         brightness = sp.getInt("brightness", 3),
-        tint = sp.getInt("tint", 0),
         size = sp.getInt("size", 0),
         quality = sp.getInt("quality", Choices.QUALITY_DEFAULT),
         progress = sp.getBoolean("progress", false),
@@ -107,17 +130,19 @@ class Prefs(context: Context) {
         levelStraight = sp.getFloat("levelStraight", 0f),
         audioOnly = sp.getBoolean("audioOnly", false),
         repeat = sp.getInt("repeat", 0),
+        screenOff = sp.getInt("screenOff", 0),
     )
 
     fun save(s: Settings) {
         sp.edit()
             .putInt("style", s.style).putInt("background", s.background).putInt("brightness", s.brightness)
-            .putInt("tint", s.tint).putInt("size", s.size).putInt("quality", s.quality)
+            .putInt("size", s.size).putInt("quality", s.quality)
             .putBoolean("progress", s.progress).putBoolean("resume", s.resume)
             .putBoolean("server", s.server).putBoolean("needCode", s.needCode)
             .putInt("language", s.language)
             .putInt("level", s.level).putFloat("levelStraight", s.levelStraight)
             .putBoolean("audioOnly", s.audioOnly).putInt("repeat", s.repeat)
+            .putInt("screenOff", s.screenOff)
             .apply()
     }
 
