@@ -15,15 +15,19 @@ import it.rokidyoutube.tr
 /**
  * Menu, time bar and notices, drawn over the video. Only shades of green on black:
  * on the glasses' display black is transparent.
+ * It is drawn again only when something changes (the app sets the same values several times a
+ * second).
  */
 class OverlayView(context: Context) : View(context) {
     var page: Page? = null
         set(value) {
+            if (value == field) return
             field = value
             invalidate()
         }
     var selected = 0
         set(value) {
+            if (value == field) return
             field = value
             invalidate()
         }
@@ -36,6 +40,7 @@ class OverlayView(context: Context) : View(context) {
     /** Time bar: null = hidden. */
     var progress: Progress? = null
         set(value) {
+            if (value == field) return
             field = value
             invalidate()
         }
@@ -45,6 +50,7 @@ class OverlayView(context: Context) : View(context) {
     /** Message in the middle, with no menu open (for example "Loading the video..."). null = none. */
     var status: String? = null
         set(value) {
+            if (value == field) return
             field = value
             invalidate()
         }

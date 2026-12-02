@@ -103,6 +103,7 @@ class VideoRenderer(private val onSurface: (Surface) -> Unit, private val reques
     private var lastDraw = 0L
     private var frames = 0
     private var fpsSince = 0L
+    private var measured = 0
     private val readback: ByteBuffer = ByteBuffer.allocateDirect(MEASURE_W * MEASURE_H * 4).order(ByteOrder.nativeOrder())
 
     private val quad: FloatBuffer = floatBuffer(
@@ -165,7 +166,9 @@ class VideoRenderer(private val onSurface: (Surface) -> Unit, private val reques
             countFps(now)
         }
         var mean: Float? = null
-        if (newFrame && p.background == Background.AUTO) mean = measure()
+        // "Always dark": brightness measured on 1 frame in 4 (7 times a second at 30 fps), enough
+        // for the fade; reading back from the GPU is the costly part.
+        if (newFrame && p.background == Background.AUTO && (!hasFrame || ++measured % MEASURE_EVERY == 0)) mean = measure()
         val first = newFrame && !hasFrame
         invert.update(mean, elapsed)
         if (first) invert.snap()
@@ -296,6 +299,7 @@ class VideoRenderer(private val onSurface: (Surface) -> Unit, private val reques
 
     companion object {
         private const val TAG = "YTLite"
+        private const val MEASURE_EVERY = 4
         private const val MEASURE_W = 32
         private const val MEASURE_H = 24
         private val IDENTITY = floatArrayOf(1f, 0f, 0f, 0f, 0f, 1f, 0f, 0f, 0f, 0f, 1f, 0f, 0f, 0f, 0f, 1f)

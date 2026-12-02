@@ -6,6 +6,8 @@ import it.rokidyoutube.Settings
 import it.rokidyoutube.library.Format
 import it.rokidyoutube.library.HistoryEntry
 import it.rokidyoutube.library.VideoItem
+import it.rokidyoutube.offline.DownloadEntry
+import it.rokidyoutube.offline.DownloadState
 import it.rokidyoutube.tr
 
 /** Everything needed to draw the menu, as plain values. */
@@ -26,6 +28,17 @@ data class AppState(
     val levelSensor: Boolean = true,
     /** Current tilt of the head relative to the straight position, null if the sensor is not running. */
     val tilt: Float? = null,
+    /** The offline videos, the newest first. */
+    val downloads: List<DownloadEntry> = emptyList(),
+    /** The offline video whose page is open. */
+    val download: DownloadEntry? = null,
+    /** "Delete" was chosen once: the next tap confirms. */
+    val confirmDelete: Boolean = false,
+    /** The current video in the offline list (saved or on its way), or null. */
+    val currentDownload: DownloadEntry? = null,
+    val currentLive: Boolean = false,
+    /** "340 MB used · 12.3 GB free". */
+    val storage: String = "",
 )
 
 object Pages {
@@ -46,6 +59,8 @@ object Pages {
         Screen.PLAYBACK -> playback(s.settings)
         Screen.PHONE -> phone(s)
         Screen.INFO -> Page(tr("Information", "Informazioni"), listOf(back()), s.info)
+        Screen.DOWNLOADS -> downloads(s)
+        Screen.DOWNLOAD -> download(s)
         Screen.MESSAGE -> Page(
             tr("Cannot play the video", "Video non riproducibile"),
             listOfNotNull(
@@ -103,6 +118,7 @@ object Pages {
         rows.add(Row("queue", tr("Queue", "Coda"), queueValue(s)))
         s.history.take(HOME_HISTORY).forEachIndexed { i, e -> rows.add(historyRow(i, e)) }
         if (s.history.size > HOME_HISTORY) rows.add(Row("history", tr("Full history", "Tutta la cronologia"), "${s.history.size}"))
+        rows.add(Row("downloads", tr("Offline videos", "Video offline"), downloadsValue(s)))
         rows.add(Row("display", tr("Display", "Schermo"), s.settings.styleValue.label))
         rows.add(Row("playback", tr("Playback", "Riproduzione"), Choices.QUALITY.label(s.settings.quality)))
         rows.add(Row("phone", tr("Phone", "Telefono"), serverValue(s)))
@@ -123,6 +139,13 @@ object Pages {
                 Row("next", tr("Next in queue", "Prossimo in coda"), s.queue.firstOrNull()?.label ?: "", enabled = s.queue.isNotEmpty()),
                 Row("queue", tr("Queue", "Coda"), queueValue(s)),
                 Row("history", tr("History", "Cronologia")),
+                Row(
+                    "download",
+                    tr("Download for offline", "Scarica per offline"),
+                    s.currentDownload?.let { if (it.done) tr("saved", "salvato") else downloadValue(it) } ?: "",
+                    enabled = !s.currentLive,
+                ),
+                Row("downloads", tr("Offline videos", "Video offline"), downloadsValue(s)),
                 Row("display", tr("Display", "Schermo"), s.settings.styleValue.label),
                 Row("playback", tr("Playback", "Riproduzione"), Choices.QUALITY.label(s.settings.quality)),
                 Row("phone", tr("Phone", "Telefono"), serverValue(s)),
@@ -161,6 +184,73 @@ object Pages {
         return Page(tr("History", "Cronologia"), rows, lines)
     }
 
+    /** In the lists: the duration once saved, otherwise how far it got. */
+    fun downloadValue(e: DownloadEntry): String = when (e.state) {
+        DownloadState.DONE -> (if (e.audioOnly) "audio " else "") +
+            if (e.item.durationSec > 0) Format.time(e.item.durationSec * 1000) else Format.size(e.totalBytes)
+        DownloadState.RUNNING -> if (e.totalBytes > 0) "${e.percent}%" else "0%"
+        DownloadState.WAITING -> tr("waiting", "in attesa")
+        DownloadState.FAILED -> tr("error", "errore")
+    }
+
+    /** "Offline videos" row: the download in progress, or how many are saved. */
+    private fun downloadsValue(s: AppState): String {
+        val running = s.downloads.firstOrNull { it.state == DownloadState.RUNNING }
+        return when {
+            running != null -> tr("downloading ", "scarico ") + downloadValue(running)
+            s.downloads.isEmpty() -> tr("none", "nessuno")
+            else -> "${s.downloads.count { it.done }}"
+        }
+    }
+
+    private fun downloads(s: AppState): Page {
+        val rows = ArrayList<Row>()
+        s.downloads.forEach { e -> rows.add(Row("d:${e.id}", e.item.label, downloadValue(e))) }
+        rows.add(back())
+        val lines = if (s.downloads.isEmpty()) {
+            listOf(
+                tr(
+                    "No videos saved yet. During a video: menu → \"Download for offline\". From the phone: \"Download\" on a link, a result or the video playing.",
+                    "Ancora nessun video salvato. Durante un video: menu → \"Scarica per offline\". Dal telefono: \"Scarica\" su un link, un risultato o il video in corso.",
+                ),
+                tr("Saved videos play without Internet.", "I video salvati si vedono anche senza Internet."),
+            )
+        } else {
+            listOfNotNull(s.storage.ifBlank { null })
+        }
+        return Page(tr("Offline videos", "Video offline"), rows, lines)
+    }
+
+    private fun download(s: AppState): Page {
+        val e = s.download ?: return Page(
+            tr("Offline videos", "Video offline"),
+            listOf(back()),
+            listOf(tr("This video is no longer in the list.", "Questo video non è più nella lista.")),
+        )
+        val rows = ArrayList<Row>()
+        rows.add(Row("dl_watch", tr("Watch", "Guarda"), if (e.item.durationSec > 0) Format.time(e.item.durationSec * 1000) else "", enabled = e.done))
+        if (e.state == DownloadState.FAILED) rows.add(Row("dl_retry", tr("Try again", "Riprova")))
+        rows.add(
+            when {
+                s.confirmDelete && e.done -> Row("dl_delete_yes", tr("Tap again to delete", "Tocca di nuovo per eliminare"))
+                s.confirmDelete -> Row("dl_delete_yes", tr("Tap again to stop it", "Tocca di nuovo per annullare"))
+                e.done -> Row("dl_delete", tr("Delete", "Elimina"), Format.size(e.totalBytes))
+                else -> Row("dl_delete", tr("Cancel the download", "Annulla lo scaricamento"))
+            },
+        )
+        rows.add(back())
+        val progress = if (e.totalBytes > 0) "${e.percent}% (${Format.size(e.doneBytes)} / ${Format.size(e.totalBytes)})" else ""
+        val status = when (e.state) {
+            DownloadState.DONE -> tr("Saved: it plays without Internet.", "Salvato: si vede anche senza Internet.")
+            DownloadState.RUNNING -> tr("Downloading: ", "Scaricamento: ") + progress.ifEmpty { "…" }
+            DownloadState.WAITING -> tr("Waiting: it starts after the others.", "In attesa: parte dopo gli altri.") +
+                if (progress.isNotEmpty()) " $progress" else ""
+            DownloadState.FAILED -> tr("Error: ", "Errore: ") + e.error
+        }
+        val lines = listOfNotNull(status, e.item.channel.ifBlank { null }, e.format.ifBlank { null })
+        return Page(e.item.label, rows, lines)
+    }
+
     private fun display(s: AppState, video: Boolean): Page {
         val st = s.settings
         val level = if (s.levelSensor) Choices.LEVEL.label(st.level) else tr("no sensor", "nessun sensore")
@@ -179,7 +269,10 @@ object Pages {
                 back(),
             ),
             if (video) emptyList() else listOf(
-                tr("\"High contrast\" turns off the dark tones: you see more through the lens.", "\"Contrasto alto\" spegne i toni scuri: si vede di più attraverso la lente."),
+                tr(
+                    "\"High contrast\" turns off the dark tones: you see more through the lens. With a lower brightness, it also uses less battery.",
+                    "\"Contrasto alto\" spegne i toni scuri: si vede di più attraverso la lente. Con una luminosità più bassa, consuma anche meno batteria.",
+                ),
                 tr(
                     "\"Always dark\" inverts bright scenes (slides, white pages): the background stays transparent.",
                     "\"Sempre scuro\" inverte le scene chiare (slide, pagine bianche): lo sfondo resta trasparente.",
@@ -198,6 +291,8 @@ object Pages {
         tr("Playback", "Riproduzione"),
         listOf(
             Row("quality", tr("Maximum quality", "Qualità massima"), Choices.QUALITY.label(st.quality)),
+            Row("audio_only", tr("Music only (no picture)", "Solo musica (niente immagine)"), yes(st.audioOnly)),
+            Row("repeat", tr("Repeat", "Ripeti"), Choices.REPEAT.label(st.repeat)),
             Row("resume_pos", tr("Resume where you left off", "Riprendi da dove eri"), yes(st.resume)),
             Row("progress", tr("Always show the time bar", "Barra del tempo sempre visibile"), yes(st.progress)),
             back(),
@@ -206,6 +301,10 @@ object Pages {
             tr(
                 "The display is 480 pixels wide: 360p is enough and uses less data and battery. A new quality applies from the next video.",
                 "Il display è largo 480 pixel: 360p basta, consuma meno dati e batteria. La qualità nuova vale dal prossimo video.",
+            ),
+            tr(
+                "\"Music only\" plays just the audio: less data and battery. It goes on with the display off, controlled from the phone. Downloads then save only the audio.",
+                "\"Solo musica\" fa sentire solo l'audio: meno dati e batteria. Continua anche a schermo spento, con i comandi dal telefono. I download allora salvano solo l'audio.",
             ),
         ),
     )

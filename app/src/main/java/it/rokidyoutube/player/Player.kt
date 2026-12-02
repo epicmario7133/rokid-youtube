@@ -18,7 +18,10 @@ import it.rokidyoutube.tr
 
 /**
  * ExoPlayer (Media3): hardware decoding, separate video and audio always in sync.
- * Small buffers: memory is scarce on the glasses.
+ *
+ * The buffer fills up to 2 minutes, then waits until only 30 seconds are left: the Wi-Fi
+ * downloads in bursts and rests in between, which saves battery. At most 12 MB, as memory is
+ * scarce on the glasses: at 360p (about 80 KB/s) the 2 minutes fit.
  */
 @UnstableApi
 class Player(context: Context, private val listener: Listener) {
@@ -34,7 +37,7 @@ class Player(context: Context, private val listener: Listener) {
     private val exo: ExoPlayer = ExoPlayer.Builder(context)
         .setLoadControl(
             DefaultLoadControl.Builder()
-                .setBufferDurationsMs(15_000, 30_000, 1_500, 3_000)
+                .setBufferDurationsMs(30_000, 120_000, 1_500, 3_000)
                 .setTargetBufferBytes(12 * 1024 * 1024)
                 .setPrioritizeTimeOverSizeThresholds(false)
                 .build(),
@@ -44,6 +47,8 @@ class Player(context: Context, private val listener: Listener) {
             true,
         )
         .setHandleAudioBecomingNoisy(true)
+        // No wake lock of its own (ExoPlayer takes one by default when the app may): see wakeMode.
+        .setWakeMode(C.WAKE_MODE_NONE)
         .setSeekBackIncrementMs(10_000)
         .setSeekForwardIncrementMs(10_000)
         .build()
@@ -108,6 +113,34 @@ class Player(context: Context, private val listener: Listener) {
     val speed get() = exo.playbackParameters.speed
 
     fun setSurface(s: Surface) = exo.setVideoSurface(s)
+
+    /** "Repeat: this video": the player starts again by itself, with no pause. */
+    var repeatOne: Boolean
+        get() = exo.repeatMode == Media3Player.REPEAT_MODE_ONE
+        set(value) {
+            exo.repeatMode = if (value) Media3Player.REPEAT_MODE_ONE else Media3Player.REPEAT_MODE_OFF
+        }
+
+    /** "Music only": the picture is not decoded (live streams and complete video streams, which have it anyway). */
+    var videoEnabled: Boolean = true
+        set(value) {
+            field = value
+            exo.trackSelectionParameters = exo.trackSelectionParameters.buildUpon()
+                .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, !value)
+                .build()
+        }
+
+    /**
+     * C.WAKE_MODE_*: while it plays, the player keeps the processor awake (LOCAL) and the Wi-Fi
+     * too (NETWORK). Only for "Music only" with the display off; with the picture, the display
+     * on does it already.
+     */
+    var wakeMode: Int = C.WAKE_MODE_NONE
+        set(value) {
+            if (value == field) return
+            field = value
+            exo.setWakeMode(value)
+        }
 
     fun open(source: MediaSource, startMs: Long, play: Boolean = true) {
         announced = false

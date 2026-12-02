@@ -2,7 +2,7 @@ package it.rokidyoutube.ui
 
 import it.rokidyoutube.input.MenuAction
 
-enum class Screen { HOME, PAUSE, QUEUE, HISTORY, DISPLAY, PLAYBACK, PHONE, INFO, MESSAGE }
+enum class Screen { HOME, PAUSE, QUEUE, HISTORY, DISPLAY, PLAYBACK, PHONE, INFO, MESSAGE, DOWNLOADS, DOWNLOAD }
 
 /** One menu row. Rows that are not [enabled] are shown but cannot be selected. */
 data class Row(val id: String, val label: String, val value: String = "", val enabled: Boolean = true)

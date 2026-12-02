@@ -28,8 +28,8 @@ android {
         // Rokid Glasses: YodaOS-Sprite on Android 12 (API 32).
         minSdk = 28
         targetSdk = 36
-        versionCode = 2
-        versionName = "1.1.0"
+        versionCode = 3
+        versionName = "1.2.0"
         buildConfigField("String", "NEWPIPE_VERSION", "\"$newpipe\"")
     }
 

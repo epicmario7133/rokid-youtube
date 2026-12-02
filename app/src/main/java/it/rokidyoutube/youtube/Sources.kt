@@ -8,6 +8,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.datasource.FileDataSource
 import androidx.media3.datasource.HttpDataSource
 import androidx.media3.datasource.TransferListener
 import androidx.media3.exoplayer.dash.DashMediaSource
@@ -38,6 +39,11 @@ class Sources {
     private val youtube = DataSource.Factory { ChunkedDataSource(http.createDataSource()) }
 
     fun build(l: Loaded): MediaSource {
+        if (l.offline) {
+            // A video saved on the glasses: plain files, no network.
+            val parts = l.files.map { ProgressiveMediaSource.Factory(FileDataSource.Factory()).createMediaSource(MediaItem.fromUri(Uri.fromFile(it))) }
+            return if (parts.size == 1) parts[0] else MergingMediaSource(true, *parts.toTypedArray())
+        }
         l.hlsUrl?.let { url ->
             return HlsMediaSource.Factory(youtube).createMediaSource(
                 MediaItem.Builder().setUri(url).setMimeType(MimeTypes.APPLICATION_M3U8).build(),

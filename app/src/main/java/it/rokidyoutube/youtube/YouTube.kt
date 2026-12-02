@@ -22,6 +22,9 @@ import org.schabi.newpipe.extractor.stream.StreamInfo
 import org.schabi.newpipe.extractor.stream.StreamInfoItem
 import org.schabi.newpipe.extractor.stream.StreamType
 import org.schabi.newpipe.extractor.stream.VideoStream
+import org.schabi.newpipe.extractor.stream.DeliveryMethod
+import org.schabi.newpipe.extractor.stream.Stream
+import java.io.File
 import java.io.IOException
 import java.net.UnknownHostException
 import java.util.Locale
@@ -34,10 +37,23 @@ class Loaded(
     val audio: AudioStream?,
     val hlsUrl: String?,
     val durationSec: Long,
+    /** A video saved on the glasses: its files (video, audio), played without Internet. */
+    val files: List<File> = emptyList(),
+    /** The format of the saved files ("360p avc1 + audio mp4a.40.2 128k"). */
+    val savedFormat: String = "",
+    /** The saved files include the picture (not "Music only"). */
+    val savedPicture: Boolean = false,
 ) {
+    val offline get() = files.isNotEmpty()
+
+    /** There is something to show: false for "Music only" (only the audio stream or file). */
+    val hasPicture get() = if (offline) savedPicture else video != null || hlsUrl != null
+
     /** For the Information page: "360p avc1 + audio mp4a.40.2 128k". */
     val description: String
         get() = when {
+            // "Music only" on a saved video: only its audio part ("audio mp4a.40.2 128k").
+            offline -> "offline" + (if (savedPicture) savedFormat else savedFormat.substringAfter(" + ")).let { if (it.isNotEmpty()) " · $it" else "" }
             live && hlsUrl != null -> tr("live (HLS)", "diretta (HLS)")
             else -> listOfNotNull(
                 video?.let { "${it.height}p ${it.codec.substringBefore('.')}" + (if (it.fps > 30) " ${it.fps}fps" else "") },
@@ -100,7 +116,8 @@ object YouTube {
         return info
     }
 
-    fun load(id: String, maxHeight: Int, fresh: Boolean = false): Loaded {
+    /** [audioOnly]: "Music only", just the audio stream (live streams keep their HLS, the player leaves out the picture). */
+    fun load(id: String, maxHeight: Int, fresh: Boolean = false, audioOnly: Boolean = false): Loaded {
         val info = info(id, fresh)
         val item = itemOf(info)
         val live = info.streamType == StreamType.LIVE_STREAM || info.streamType == StreamType.AUDIO_LIVE_STREAM
@@ -117,13 +134,53 @@ object YouTube {
                 AudioOption(it.codec ?: "", it.averageBitrate, type == null || type == AudioTrackType.ORIGINAL)
             },
         )
-        val video = vi?.let { videos[it] }
+        val video = if (audioOnly && ai != null) null else vi?.let { videos[it] }
         // With a "complete" video stream (audio included) the separate audio is not needed.
         val audio = if (video != null && !video.isVideoOnly()) null else ai?.let { audios[it] }
         if (video == null && audio == null) {
             val hls = info.hlsUrl?.takeIf { it.isNotEmpty() }
                 ?: throw YouTubeError(tr("YouTube gave no playable streams for this video.", "YouTube non ha dato flussi riproducibili per questo video."))
             return Loaded(item, false, null, null, hls, info.duration)
+        }
+        return Loaded(item, false, video, audio, null, info.duration)
+    }
+
+    /**
+     * The streams to save on the glasses, chosen like [load] but only among whole files:
+     * no live streams, no streams that YouTube serves only in pieces ("OTF", recent videos).
+     * [videoItag]/[audioItag]: the streams of an interrupted download (0 = none), taken again
+     * if they are still there, so the bytes already saved still fit.
+     */
+    fun forDownload(id: String, maxHeight: Int, videoItag: Int = 0, audioItag: Int = 0, fresh: Boolean = false, audioOnly: Boolean = false): Loaded {
+        val info = info(id, fresh)
+        val item = itemOf(info)
+        if (info.streamType == StreamType.LIVE_STREAM || info.streamType == StreamType.AUDIO_LIVE_STREAM) {
+            throw YouTubeError(tr("Live streams cannot be downloaded.", "Le dirette non si possono scaricare."))
+        }
+        fun whole(s: Stream) = s.isUrl && s.deliveryMethod == DeliveryMethod.PROGRESSIVE_HTTP
+        val videos = info.videoOnlyStreams.filter(::whole).ifEmpty { info.videoStreams.filter(::whole) }
+        val audios = info.audioStreams.filter(::whole)
+        val video = if (audioOnly) null else videos.firstOrNull { videoItag > 0 && it.itag == videoItag }
+            ?: StreamChooser.video(videos.map { VideoOption(it.height, it.fps, it.codec ?: "", it.bitrate) }, maxHeight)?.let { videos[it] }
+        val audio = when {
+            video != null && !video.isVideoOnly -> null
+            else -> audios.firstOrNull { audioItag > 0 && it.itag == audioItag } ?: StreamChooser.audio(
+                audios.map {
+                    val type = it.audioTrackType
+                    AudioOption(it.codec ?: "", it.averageBitrate, type == null || type == AudioTrackType.ORIGINAL)
+                },
+            )?.let { audios[it] }
+        }
+        if (audioOnly && audio == null) {
+            throw YouTubeError(tr("YouTube gave no audio to save for this video.", "YouTube non ha dato un audio da salvare per questo video."))
+        }
+        if (video == null && audio == null) {
+            throw YouTubeError(
+                tr(
+                    "YouTube gives this video only in pieces, so it cannot be saved: try again in a few days.",
+                    "YouTube dà questo video solo a pezzi, quindi non si può salvare: riprova tra qualche giorno.",
+                ),
+            )
         }
         return Loaded(item, false, video, audio, null, info.duration)
     }

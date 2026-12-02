@@ -9,6 +9,7 @@ import it.rokidyoutube.library.Format
 import it.rokidyoutube.library.History
 import it.rokidyoutube.library.PlayQueue
 import it.rokidyoutube.library.VideoItem
+import it.rokidyoutube.player.Power
 import it.rokidyoutube.ui.AppState
 import it.rokidyoutube.ui.Pages
 import it.rokidyoutube.ui.Screen
@@ -285,5 +286,64 @@ class LogicTest {
         I18n.choice = 0
         I18n.systemItalian = true
         assertEquals("Coda", Pages.page(Screen.HOME, st).rows.first().label)   // automatic: system language
+    }
+
+    @Test
+    fun settingsForThePhone() {
+        val s = Settings()
+        val items = SettingsList.items(s, levelSensor = true)
+        // The same settings as the glasses' menus, without the server and the code.
+        assertEquals(
+            listOf("style", "background", "brightness", "tint", "size", "level", "quality", "audioOnly", "repeat", "resume", "progress", "language"),
+            items.map { it.key },
+        )
+        assertTrue(items.none { it.key == "server" || it.key == "needCode" })
+        // Every option of every setting can be set, and reads back as chosen.
+        for (item in items) {
+            for (i in item.options.indices) {
+                val changed = SettingsList.set(s, item.key, i)!!
+                assertEquals(item.key, i, SettingsList.items(changed, levelSensor = true).first { it.key == item.key }.value)
+            }
+            assertNull(SettingsList.set(s, item.key, item.options.size))
+            assertNull(SettingsList.set(s, item.key, -1))
+        }
+        assertNull(SettingsList.set(s, "server", 0))
+        assertEquals(true, SettingsList.set(s, "audioOnly", 1)!!.audioOnly)
+        assertEquals(360, SettingsList.set(s, "quality", 2)!!.maxHeight)
+        // No tilt sensor: "Keep level" shown but not changeable.
+        assertFalse(SettingsList.items(s, levelSensor = false).first { it.key == "level" }.enabled)
+        // In the glasses' language.
+        I18n.choice = 2
+        val italian = SettingsList.items(s, levelSensor = true)
+        assertEquals("Luminosità", italian.first { it.key == "brightness" }.label)
+        assertEquals(listOf("No", "Sì"), italian.first { it.key == "audioOnly" }.options)
+        assertEquals("Riproduzione", italian.first { it.key == "repeat" }.group)
+    }
+
+    @Test
+    fun batteryRules() {
+        // The display is kept on only while a video with a picture plays or loads.
+        assertTrue(Power.keepScreenOn(hasVideo = true, failed = false, loading = false, wantsToPlay = true, picture = true))
+        assertTrue(Power.keepScreenOn(hasVideo = true, failed = false, loading = true, wantsToPlay = false, picture = true))
+        assertFalse(Power.keepScreenOn(hasVideo = true, failed = false, loading = false, wantsToPlay = false, picture = true))  // paused
+        assertFalse(Power.keepScreenOn(hasVideo = false, failed = false, loading = false, wantsToPlay = true, picture = true))  // menu pages
+        assertFalse(Power.keepScreenOn(hasVideo = true, failed = true, loading = false, wantsToPlay = true, picture = true))    // error page
+        assertFalse(Power.keepScreenOn(hasVideo = true, failed = false, loading = false, wantsToPlay = true, picture = false))  // Music only
+
+        // "Music only" goes on in the background, also when paused (it can be resumed from the phone).
+        assertTrue(Power.playInBackground(hasVideo = true, failed = false, audioOnly = true))
+        assertFalse(Power.playInBackground(hasVideo = true, failed = false, audioOnly = false))
+        assertFalse(Power.playInBackground(hasVideo = false, failed = false, audioOnly = true))
+        assertFalse(Power.playInBackground(hasVideo = true, failed = true, audioOnly = true))
+
+        // A request from the phone turns the display on only when there is something to see.
+        assertTrue(Power.wakeForPhone(screenOn = false, keepScreenOn = true, background = false, serviceRunning = false, wantsToPlay = true))
+        assertFalse(Power.wakeForPhone(screenOn = true, keepScreenOn = true, background = false, serviceRunning = false, wantsToPlay = true))
+        assertFalse(Power.wakeForPhone(screenOn = false, keepScreenOn = false, background = false, serviceRunning = false, wantsToPlay = false))
+        // Music in the background: the display stays off...
+        assertFalse(Power.wakeForPhone(screenOn = false, keepScreenOn = false, background = true, serviceRunning = true, wantsToPlay = true))
+        // ...unless the service could not start yet (the app must be on screen for that).
+        assertTrue(Power.wakeForPhone(screenOn = false, keepScreenOn = false, background = true, serviceRunning = false, wantsToPlay = true))
+        assertFalse(Power.wakeForPhone(screenOn = false, keepScreenOn = false, background = true, serviceRunning = false, wantsToPlay = false))
     }
 }

@@ -1,5 +1,10 @@
 package it.rokidyoutube
 
+import it.rokidyoutube.library.VideoItem
+import it.rokidyoutube.offline.DownloadEntry
+import it.rokidyoutube.offline.DownloadJob
+import it.rokidyoutube.offline.DownloadState
+import it.rokidyoutube.offline.Downloader
 import it.rokidyoutube.youtube.HttpDownloader
 import it.rokidyoutube.youtube.YouTube
 import org.junit.Assert.assertEquals
@@ -8,6 +13,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.BeforeClass
 import org.junit.Test
+import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
 
@@ -62,6 +68,32 @@ class NetworkTest {
         val t1 = System.currentTimeMillis()
         YouTube.load(VIDEO, maxHeight = 360)
         assertTrue(System.currentTimeMillis() - t1 < 100)
+    }
+
+    @Test
+    fun saveForOffline() {
+        // The streams for a download: whole files, with their size known in advance.
+        val l = YouTube.forDownload(VIDEO, maxHeight = 360)
+        println("For download: ${l.description}")
+        assertEquals(360, l.video!!.height)
+        assertTrue(l.video?.itagItem!!.contentLength > 0)
+        assertEquals(null, YouTube.forDownload(VIDEO, maxHeight = 360, audioOnly = true).video)
+        // The audio for real, as "Music only" saves it (about 10 MB), in 2 MB pieces.
+        val dir = File.createTempFile("ytlite-net", "").let { it.delete(); it.mkdirs(); it }
+        try {
+            val t0 = System.currentTimeMillis()
+            val updates = ArrayList<DownloadEntry>()
+            Downloader(dir).run(DownloadJob(DownloadEntry(VideoItem(VIDEO), audioOnly = true))) { updates.add(it) }
+            val last = updates.last()
+            println("Audio saved: ${last.totalBytes} bytes in ${System.currentTimeMillis() - t0} ms · ${last.format} · ${last.error}")
+            assertEquals(last.error, DownloadState.DONE, last.state)
+            val f = File(dir, "$VIDEO/${last.audioFile}")
+            assertEquals(last.totalBytes, f.length())
+            // A real MP4 file: "ftyp" at the start.
+            assertEquals("ftyp", String(f.readBytes().copyOfRange(4, 8)))
+        } finally {
+            dir.deleteRecursively()
+        }
     }
 
     @Test

@@ -19,6 +19,13 @@ volume).
 - **Display verde.** L'immagine diventa toni di un solo colore sulla scheda grafica, e il nero
   resta trasparente. Ci sono tre stili: Normale, Contrasto alto e Contorni.
 - **Niente pubblicità**, perché non c'è il lettore di YouTube.
+- **Video offline.** Salvi un video sugli occhiali e lo guardi senza Internet: in aereo, in
+  treno, lontano dal Wi-Fi.
+- **Solo musica e Ripeti.** Solo l'audio, anche a schermo spento, e un video o tutta la coda a
+  ripetizione.
+- **Attento alla batteria.** Lo schermo resta acceso solo mentre va un video, e il Wi-Fi scarica
+  a raffiche: vedi [Batteria](#batteria).
+- **Impostazioni anche dal telefono**, con le stesse scelte dei menu degli occhiali.
 - **Italiano e inglese**, sugli occhiali e nella pagina del telefono.
 
 | Sugli occhiali | Sul telefono |
@@ -34,6 +41,9 @@ Le schermate sono in inglese, tranne `home-it.png`.
 - [Dal telefono](#dal-telefono)
 - [Sugli occhiali](#sugli-occhiali)
 - [Coda e cronologia](#coda-e-cronologia)
+- [Video offline](#video-offline)
+- [Solo musica e Ripeti](#solo-musica-e-ripeti)
+- [Batteria](#batteria)
 - [Quando YouTube cambia](#quando-youtube-cambia)
 - [Risoluzione dei problemi](#risoluzione-dei-problemi)
 - [Cosa è stato provato](#cosa-è-stato-provato)
@@ -81,15 +91,17 @@ un'icona.
 
 | Parte | Cosa fa |
 |---|---|
-| **In riproduzione** | Miniatura, titolo, canale e formato (per esempio "360p avc1 + audio mp4a 128k"). |
+| **In riproduzione** | Miniatura, titolo, canale e formato (per esempio "360p avc1 + audio mp4a 128k"). **⬇ Scarica** lo salva sugli occhiali: vedi [Video offline](#video-offline). |
 | Barra | Trascinala per andare in un punto qualsiasi. |
 | −30, −10, ⏯, +10, +30 | Indietro e avanti di 30 o 10 secondi, play/pausa. |
 | ⏮ Da capo · ⏹ Chiudi · ⏭ Prossimo | Ricomincia; chiude il video; passa al primo della coda. |
 | Velocità | Da 0,5× a 2×. |
 | 🔉 / 🔊 | Volume degli occhiali. |
-| **Incolla un link** | **Guarda ora** o **In coda**. |
-| **Cerca** | Risultati con miniatura. ▶ guarda subito, ＋ mette in coda. In fondo c'è "Altri risultati". |
-| **Coda** / **Cronologia** | Vedi [sotto](#coda-e-cronologia). |
+| ♪ Solo musica · 🔁 Ripeti | Vedi [Solo musica e Ripeti](#solo-musica-e-ripeti). |
+| **Incolla un link** | **Guarda ora**, **In coda** o **Scarica**. |
+| **Cerca** | Risultati con miniatura. ▶ guarda subito, ＋ mette in coda, ⬇ scarica. In fondo c'è "Altri risultati". |
+| **Coda** / **Cronologia** / **Offline** | Vedi [sotto](#coda-e-cronologia) e [Video offline](#video-offline). |
+| **Impostazioni degli occhiali** | In fondo, si apre con un tocco: le stesse impostazioni dei menu degli occhiali (Schermo, Riproduzione, Lingua), un pulsante per ogni scelta. Cambiano subito sugli occhiali, e la pagina segue le modifiche fatte dagli occhiali. Server e codice restano solo sugli occhiali: cambiati dal telefono, potrebbero tagliarlo fuori. |
 
 Tre note sui link:
 - **Formati.** Vanno bene tutti i link di YouTube:
@@ -110,7 +122,8 @@ pagina. L'indirizzo da chiamare, con il metodo GET, è:
 http://IP-occhiali:8080/api/open?c=CODICE&url={testo condiviso}
 ```
 
-Aggiungi `&queue=1` per metterlo in coda invece di guardarlo subito. Le scorciatoie fatte con la
+Aggiungi `&queue=1` per metterlo in coda invece di guardarlo subito. Per salvarlo sugli
+occhiali, invece, chiama `http://IP-occhiali:8080/api/download?c=CODICE&url={testo condiviso}`. Le scorciatoie fatte con la
 prima versione (`/api/apri`, `&coda=1`) funzionano ancora.
 
 ## Sugli occhiali
@@ -134,8 +147,10 @@ titolo:
 | Riprendi / Ricomincia dall'inizio | |
 | Prossimo in coda | Passa al primo video della coda. |
 | Coda / Cronologia | Elenchi: tocca un video per vederlo. |
+| Scarica per offline | Salva sugli occhiali il video in corso. Accanto: a che punto è, oppure "salvato". |
+| Video offline | I video salvati: vedi [Video offline](#video-offline). |
 | Schermo | Stile, sfondo, luminosità, colore e dimensione. Il video resta visibile dietro. |
-| Riproduzione | Qualità massima, "Riprendi da dove eri" e barra del tempo sempre visibile. |
+| Riproduzione | Qualità massima, Solo musica, Ripeti, "Riprendi da dove eri" e barra del tempo sempre visibile. |
 | Telefono | Server acceso/spento, codice sì/no, nuovo codice. |
 | Informazioni | Video e formato, fotogrammi al secondo, buffer, indirizzo, ultimo tasto ricevuto, inclinazione della testa, i sensori degli occhiali. |
 | Chiudi il video / Esci | |
@@ -181,6 +196,83 @@ scuro":
   - Gli ultimi 5 sono nella pagina iniziale degli occhiali, tutti gli altri in "Cronologia",
     sia sugli occhiali sia sul telefono.
 
+## Video offline
+
+Salvi un video sugli occhiali, e si vede anche senza Internet.
+
+- **Per salvarne uno:**
+  - sugli occhiali, durante il video: menu → **Scarica per offline**;
+  - dal telefono: **⬇ Scarica** sul video in corso, su un link incollato, su un risultato della
+    ricerca o su un video della cronologia.
+- **Lo scaricamento:**
+  - un video alla volta, in sottofondo: intanto puoi guardare altro;
+  - alla "Qualità massima" del momento (360p di base), H.264 con audio AAC, come in streaming;
+  - a pezzi di al massimo 2 MB, come in streaming (vedi [Cosa è stato provato](#cosa-è-stato-provato));
+  - va avanti finché l'app è aperta. Se la chiudi a metà, riprende da dove era arrivato alla
+    prossima apertura;
+  - dopo un errore di rete riprova da solo qualche volta, poi mostra "errore" con il motivo;
+    **Riprova** continua da dove si era fermato.
+- **Guardarlo:** un video salvato parte sempre dal file, anche con Internet, dalla coda, dalla
+  cronologia o da un link: parte subito e non consuma dati. Sul telefono e in Informazioni il
+  formato diventa "offline · 360p …".
+- **L'elenco:** pagina iniziale → **Video offline**: la durata quando è salvato, la percentuale
+  mentre scarica, lo spazio occupato e libero. Tocca un video per la sua pagina: **Guarda**,
+  **Riprova**, **Elimina** (o **Annulla lo scaricamento**). Per eliminare servono due tocchi.
+  Dal telefono: la scheda **Offline**, con ▶, ＋, ✕ e ↻.
+- **Spazio:** un video di 10 minuti a 360p occupa circa 30 MB; con
+  [Solo musica](#solo-musica-e-ripeti) si salva solo l'audio, circa 1 MB al minuto.
+- **Dove:** `Android/data/it.rokidyoutube/files/downloads/<id del video>/` nella memoria degli
+  occhiali, una cartella per video (`video.mp4` e `audio.m4a`). Disinstallando l'app si
+  cancellano.
+- **Cosa non si può salvare:** le dirette, e i rari video che YouTube dà solo a pezzi (alcuni
+  appena caricati): l'app lo dice.
+
+## Solo musica e Ripeti
+
+In **Riproduzione** sugli occhiali, oppure nella pagina del telefono: i due pulsanti sotto i
+comandi, o "Impostazioni degli occhiali".
+
+- **Solo musica (niente immagine).**
+  - Si scarica solo il flusso audio: meno dati e batteria. Il display resta scuro (trasparente
+    attraverso la lente), con solo la barra del tempo.
+  - Continua **a schermo spento** (dopo il timeout degli occhiali, o con il tasto di
+    accensione) e con un'altra app davanti: la tiene viva una notifica "YT Lite · Solo musica".
+    Pausa, play, prossimo e il resto funzionano dalla pagina del telefono, e lo schermo resta
+    spento.
+  - Se la accendi o la spegni durante un video, il video si riapre dallo stesso punto.
+  - I nuovi download offline salvano solo l'audio, molto più piccolo. Un video già salvato con
+    l'immagine fa sentire solo il suo audio.
+- **Ripeti.**
+
+  | Valore | A fine video |
+  |---|---|
+  | No | Il prossimo in coda, oppure il video si chiude. |
+  | Questo video | Ricomincia, senza pause. |
+  | Tutta la coda | Il video torna in fondo alla coda e parte il prossimo: la coda gira all'infinito. Con la coda vuota ricomincia lo stesso video. |
+
+## Batteria
+
+Cosa consuma di più, e cosa fare:
+
+| Cosa | Consiglio |
+|---|---|
+| Il display | **Luminosità** 50% o meno (di base è 100%). **Stile** "Contrasto alto" o "Contorni": meno pixel accesi. **Dimensione** "Adatta": le bande restano spente. |
+| Solo ascolto | **Solo musica**: niente immagine, meno dati, e continua a schermo spento. |
+| Il Wi-Fi | I **video offline**, scaricati mentre gli occhiali sono in carica, vanno senza rete. **240p** se il Wi-Fi è debole. |
+| La pagina del telefono | Chiudila, o blocca il telefono, quando non serve: finché è aperta chiede notizie agli occhiali, ogni secondo mentre va un video e ogni 3 s altrimenti. |
+| "Video sempre dritto" | Spento se non serve: legge il sensore di continuo. |
+
+Cosa fa l'app da sola:
+- **Lo schermo resta acceso solo mentre va un video.** In pausa, sulle pagine del menu, dopo un
+  errore o con Solo musica, lo spegne il timeout degli occhiali. Un video fatto partire dal
+  telefono lo riaccende.
+- **Il Wi-Fi scarica a raffiche.** Il buffer si riempie fino a 2 minuti, poi aspetta che ne
+  restino 30 secondi: a 360p, circa 6 MB alla volta e poi più di un minuto di riposo, invece di
+  un pezzetto ogni 15 secondi.
+- **Niente ridisegni quando non cambia niente.** Il menu e la barra del tempo si ridisegnano solo
+  quando cambiano (la barra una volta al secondo), e "Sempre scuro" misura la luminosità su un
+  fotogramma ogni 4.
+
 ## Quando YouTube cambia
 
 YouTube ogni tanto cambia il modo in cui dà i video, e allora NewPipeExtractor va aggiornato.
@@ -218,6 +310,12 @@ $env:JAVA_HOME = 'C:\Program Files\Android\Android Studio\jbr'
 | Tutti i video danno errore | [Quando YouTube cambia](#quando-youtube-cambia). |
 | "No static method…", "No virtual method…" o "Questo APK usa una funzione che l'Android degli occhiali non ha" | La libreria usa un metodo Java che Android 12 non ha: va aggiunto alla correzione automatica, vedi [Per chi modifica il codice](#per-chi-modifica-il-codice). |
 | "Attendo la rete…" spesso | Wi-Fi lento: abbassa la qualità a 240p o 144p. |
+| "Spazio insufficiente sugli occhiali" | Il video non ci sta, lasciando 100 MB liberi: elimina qualche video offline, abbassa la qualità o salva solo l'audio (Solo musica). |
+| "YouTube dà questo video solo a pezzi, quindi non si può salvare" | Succede con alcuni video appena caricati: riprova tra qualche giorno. |
+| "Il video salvato non si riesce a leggere" | Il file è rovinato o è stato cancellato a mano: eliminalo da "Video offline" e scaricalo di nuovo. |
+| Uno scaricamento resta "in attesa" | Gli scaricamenti vanno uno alla volta, in ordine. Proseguono solo con l'app aperta. |
+| Lo schermo si spegne sul menu o con il video in pausa | È il timeout degli occhiali: l'app tiene acceso lo schermo solo mentre va un video, per risparmiare batteria. Un tocco sul touchpad lo riaccende. |
+| "Solo musica" si ferma a schermo spento | Android ha chiuso l'app. Controlla che compaia la notifica "YT Lite · Solo musica"; alcuni sistemi chiudono comunque le app in sottofondo. |
 | "Questo formato non si riesce a decodificare" | Prova un'altra qualità: cambia il formato scelto. |
 | Immagine fioca | Colore Bianco, Luminosità 100%. |
 | Copre troppo la vista | Stile "Contrasto alto" o "Contorni", oppure Luminosità più bassa. |
@@ -245,7 +343,35 @@ questo l'errore era sfuggito.
 - pagina d'errore (video inesistente);
 - memoria in riproduzione: 48-51 MB.
 
-**26 test automatici:**
+**Video offline, Solo musica e Ripeti (1.2.0), sull'emulatore Android 16 (480×640), con l'APK di
+debug e YouTube vero:**
+- un video di 10 minuti salvato dalla pagina del telefono (28,5 MB in circa 15 s), poi rete
+  spenta: parte dal file, e il salto a 5:00 è immediato;
+- "Solo musica" accesa a metà: continua dallo stesso punto, solo audio, display scuro;
+- "Ripeti: questo video": a fine video ricomincia; "Ripeti: tutta la coda": il video finito
+  torna in fondo alla coda;
+- "Solo musica" in streaming: solo il flusso audio;
+- uno scaricamento con "Solo musica": solo `audio.m4a` (300 KB per 19 s);
+- eliminazione: rifiutata mentre il video va dal file, poi la cartella viene tolta;
+- le pagine sugli occhiali e sul telefono.
+
+**Batteria e impostazioni dal telefono (1.2.0), sull'emulatore Android 16 (480×640), con l'APK
+di debug e YouTube vero:**
+- lo schermo si spegne da solo dopo il timeout sulla pagina iniziale e con il video in pausa,
+  resta acceso mentre va un video e si accende quando un video parte dal telefono;
+- la pagina iniziale senza attività: 4 fotogrammi disegnati in 10 secondi;
+- il traffico Wi-Fi ogni 5 s con un video a 360p: 6 MB all'inizio, poi 85 s senza niente, poi
+  4 MB;
+- Solo musica a schermo spento: la musica continua (con i blocchi di sospensione e Wi-Fi del
+  lettore), pausa e play dal telefono senza accendere lo schermo; Solo musica spenta dal
+  telefono: lo schermo si accende e il video continua dallo stesso punto;
+- con un video in corso il lettore non tiene blocchi di sospensione suoi: basta lo schermo
+  acceso;
+- la pagina del telefono: 1 richiesta al secondo mentre va un video, 1 ogni 3 s altrimenti;
+- impostazioni dal telefono: la luminosità, la pagina che segue una modifica fatta dagli
+  occhiali, la lingua (la pagina si ricarica in italiano).
+
+**43 test automatici:**
 - link in tutti i formati e tempi;
 - scelta dei flussi;
 - coda e cronologia, compresi i file salvati dalle versioni precedenti;
@@ -253,11 +379,19 @@ questo l'errore era sfuggito.
 - tasti e pagine, in tutte e due le lingue;
 - i metodi sostitutivi per Android 12;
 - "Video sempre dritto": l'inclinazione dal sensore, la correzione e il video girato sempre dentro il display;
-- 2 test con YouTube vero.
+- video offline, con un piccolo server locale: pezzi di al massimo 2 MB, un indirizzo che scade
+  (HTTP 403) e viene rinnovato, una connessione che cade a metà, uno scaricamento che riprende
+  dal suo file `.part`, flussi diversi dall'ultima volta, solo l'audio, eliminazione durante lo
+  scaricamento, l'elenco salvato e riletto, file cancellati a mano;
+- le regole della batteria: quando lo schermo resta acceso, la musica in sottofondo, quando una
+  richiesta dal telefono accende lo schermo;
+- le impostazioni per il telefono: ogni scelta di ogni impostazione, la rotta `/api/settings`,
+  tutte e due le lingue;
+- 3 test con YouTube vero, uno dei quali salva davvero l'audio di un video.
 
 **Sulla rete:** YouTube rallenta moltissimo le richieste "dall'inizio alla fine" (8 MB in 139 s),
 mentre i pezzi delimitati arrivano subito (8 MB in 0,6 s). Per questo l'app scarica sempre a
-pezzi di al massimo 2 MB.
+pezzi di al massimo 2 MB, anche i video offline (10 MB di audio in meno di un secondo).
 
 ## Per chi modifica il codice
 
@@ -276,6 +410,7 @@ rokid-youtube/
    └─ java/it/rokidyoutube/
       ├─ MainActivity.kt             collega lettore, menu, coda, cronologia e server
       ├─ Settings.kt                 impostazioni e codice
+      ├─ SettingsList.kt             le impostazioni come le mostra e le cambia il telefono
       ├─ I18n.kt                     inglese/italiano
       ├─ compat/Compat.java          metodi Java mancanti su Android 12 (vedi sotto)
       ├─ youtube/Links.kt            link incollato → id e punto di partenza
@@ -283,19 +418,24 @@ rokid-youtube/
       ├─ youtube/StreamChooser.kt    quale flusso video e audio (H.264, 360p, AAC)
       ├─ youtube/Sources.kt          manifest DASH per ExoPlayer, download a pezzi da 2 MB
       ├─ youtube/HttpDownloader.kt   le richieste di NewPipe con HttpURLConnection
-      ├─ player/Player.kt            ExoPlayer con buffer piccoli
+      ├─ player/Player.kt            ExoPlayer, buffer riempito a raffiche (Wi-Fi a riposo tra una e l'altra)
+      ├─ player/Power.kt             batteria: quando lo schermo resta acceso, musica in sottofondo
+      ├─ player/PlaybackService.kt   tiene viva l'app per Solo musica a schermo spento
       ├─ player/VideoRenderer.kt     OpenGL: video → toni di verde
       ├─ remote/HttpServer.kt        server HTTP minimale (ServerSocket)
       ├─ remote/RemoteApi.kt         le rotte /api per il telefono
       ├─ library/Library.kt          coda, cronologia, salvataggio JSON
+      ├─ offline/Downloads.kt        i video offline: elenco e stati
+      ├─ offline/Downloader.kt       salva i file di un video, a pezzi, riprendendo da dov'era
+      ├─ offline/Offline.kt          un download alla volta, i file, la riproduzione
       ├─ input/InputRouter.kt        touchpad, controller, tasti multimediali
       └─ ui/                         menu, pagine, disegno sopra il video
 ```
 
 ```powershell
 $env:JAVA_HOME = 'C:\Program Files\Android\Android Studio\jbr'
-.\gradlew.bat :app:testDebugUnitTest                      # 24 test senza rete
-.\gradlew.bat :app:testDebugUnitTest -PnetworkTests=1     # + 2 test con YouTube vero
+.\gradlew.bat :app:testDebugUnitTest                      # 40 test senza rete
+.\gradlew.bat :app:testDebugUnitTest -PnetworkTests=1     # + 3 test con YouTube vero
 .\build-apk.bat -Emulator                                 # APK di debug per l'emulatore
 ```
 
@@ -317,10 +457,13 @@ esistono solo da Android 13 (API 33).
 |---|---|
 | `GET /api/state` | Stato, video, posizione, durata, velocità, volume, coda. |
 | `POST /api/open` `{url, queue}` | Apre un link (oppure `GET /api/open?url=…&queue=1`). |
-| `POST /api/command` `{action, value}` | `toggle`, `play`, `pause`, `forward`/`back` (secondi), `seek` (ms), `restart`, `next`, `stop`, `speed`, `volume` (+1/−1), `volumeTo` (valore assoluto). |
+| `POST /api/command` `{action, value}` | `toggle`, `play`, `pause`, `forward`/`back` (secondi), `seek` (ms), `restart`, `next`, `stop`, `speed`, `volume` (+1/−1), `volumeTo` (valore assoluto), `audioOnly` (0/1), `repeat` (0 no, 1 questo video, 2 tutta la coda). |
 | `GET /api/search?q=…` | Risultati (`&more=1` per la pagina dopo). |
 | `POST /api/queue` `{action, index}` | `play`, `remove`, `up`, `down`, `clear`. |
 | `GET /api/history` | Ultimi video visti (`POST {action:"clear"}` per svuotarla). |
+| `GET /api/settings` | Le impostazioni degli occhiali, ognuna con le sue scelte e quella attiva (`POST {key, value}`: `value` è il numero della scelta, da 0). |
+| `POST /api/download` `{url}` | Salva un video sugli occhiali (oppure `GET /api/download?url=…`). |
+| `GET /api/downloads` | I video offline, con stato e avanzamento, e lo spazio occupato e libero (`POST {action, id}`: `remove`, `retry`). |
 
 Le rotte con i nomi italiani della prima versione (`/api/apri`, `/api/stato`…), il parametro
 `coda=1` e l'header `X-Codice` funzionano ancora.

@@ -65,6 +65,22 @@
   #codeBox .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px; width: 100%; max-width: 360px; }
   #codeBox input { font-size: 28px; text-align: center; letter-spacing: .3em; margin: 12px 0; }
   .note { color: var(--dim); font-size: 13px; margin-top: 8px; }
+  #dlBtn { margin-top: 8px; width: 100%; }
+  .bar { height: 4px; border-radius: 2px; background: var(--line); margin-top: 5px; overflow: hidden; }
+  .bar > div { height: 100%; background: var(--green); }
+  .item .s.err { color: var(--red); white-space: normal; }
+  details > summary { list-style: none; cursor: pointer; display: flex; align-items: center; justify-content: space-between; min-height: 32px; }
+  details > summary::-webkit-details-marker { display: none; }
+  details > summary h2 { margin: 0; }
+  details > summary::after { content: "▸"; color: var(--dim); font-size: 18px; }
+  details[open] > summary::after { content: "▾"; }
+  .group { margin-top: 16px; color: var(--green); font-size: 14px; font-weight: 600; border-bottom: 1px solid var(--line); padding-bottom: 4px; }
+  .setting { margin-top: 12px; }
+  .setting .l { font-size: 15px; margin-bottom: 6px; }
+  .setting .h { color: var(--dim); font-size: 13px; margin-top: 5px; }
+  .seg { display: flex; flex-wrap: wrap; gap: 6px; }
+  .seg button { flex: 1 1 auto; min-height: 40px; padding: 8px 10px; border-radius: 10px; font-size: 15px; }
+  .seg button.on { background: var(--green-dark); border-color: #2c8a47; font-weight: 600; }
 </style>
 </head>
 <body>
@@ -81,6 +97,7 @@
       <div class="title" id="title" data-t>No video</div>
       <div class="sub" id="channel" data-t>Paste a link or search below.</div>
       <div class="state" id="state"></div>
+      <button class="small" id="dlBtn" disabled data-t>⬇ Download</button>
     </div>
   </div>
   <div class="seek">
@@ -109,6 +126,10 @@
       <button class="small" data-cmd="volume" data-val="1" aria-label="Volume up">🔊</button>
     </div>
   </div>
+  <div class="row">
+    <button id="audioBtn" aria-pressed="false" data-t>♪ Music only</button>
+    <button id="repeatBtn" data-t>🔁 Repeat: off</button>
+  </div>
 </section>
 
 <section>
@@ -117,6 +138,7 @@
   <div class="row">
     <button class="accent" id="playLink" data-t>▶ Watch now</button>
     <button id="queueLink" data-t>＋ Queue</button>
+    <button id="downloadLink" data-t>⬇ Download</button>
   </div>
   <div class="note" data-t>Text copied with "Share → Copy link" in the YouTube app works too; a "&amp;t=" in it starts the video from that point.</div>
 </section>
@@ -135,6 +157,7 @@
   <div class="tabs">
     <button id="tabQueue" class="on"><span data-t>Queue</span> <span id="qCount"></span></button>
     <button id="tabHistory" data-t>History</button>
+    <button id="tabDownloads"><span data-t>Offline</span> <span id="dCount"></span></button>
   </div>
   <div id="queueBox">
     <div class="list" id="queue"></div>
@@ -144,6 +167,18 @@
     <div class="list" id="history"></div>
     <button id="clearHistory" class="hidden" style="width:100%;margin-top:10px" data-t>Clear the history</button>
   </div>
+  <div id="downloadsBox" class="hidden">
+    <div class="list" id="downloads"></div>
+    <div class="note" id="space"></div>
+  </div>
+</section>
+
+<section>
+  <details id="settingsBox">
+    <summary><h2 data-t>Glasses settings</h2></summary>
+    <div id="settings"></div>
+    <div class="note" data-t>The server and the code can be changed only on the glasses (Menu → Phone).</div>
+  </details>
 </section>
 
 <div id="toast"></div>
@@ -223,6 +258,31 @@ const IT = {
   "Clear the glasses' history?": "Svuotare la cronologia degli occhiali?",
   "Searching…": "Cerco…",
   "No results.": "Nessun risultato.",
+  "⬇ Download": "⬇ Scarica",
+  "Download for offline": "Scarica per offline",
+  "✓ Saved offline": "✓ Salvato offline",
+  "⬇ Waiting…": "⬇ In attesa…",
+  "↻ Download again": "↻ Riprova a scaricare",
+  "Live streams cannot be downloaded": "Le dirette non si possono scaricare",
+  "Downloading on the glasses": "Lo scarico sugli occhiali",
+  "No videos saved yet. Use \"Download\" on a link, a result or the video playing: saved videos play on the glasses without Internet.":
+    "Ancora nessun video salvato. Usa \"Scarica\" su un link, un risultato o il video in corso: i video salvati si vedono sugli occhiali anche senza Internet.",
+  "saved": "salvato",
+  "waiting": "in attesa",
+  "Try again": "Riprova",
+  "Delete from the glasses": "Elimina dagli occhiali",
+  "Stop the download": "Annulla lo scaricamento",
+  "Delete this video from the glasses?": "Eliminare questo video dagli occhiali?",
+  " used · ": " occupati · ",
+  " free on the glasses": " liberi sugli occhiali",
+  "♪ Music only": "♪ Solo musica",
+  "♪ Music only: on": "♪ Solo musica: sì",
+  "🔁 Repeat: off": "🔁 Ripeti: no",
+  "🔂 Repeat: this video": "🔂 Ripeti: questo video",
+  "🔁 Repeat: whole queue": "🔁 Ripeti: tutta la coda",
+  "Downloading the audio on the glasses": "Scarico l'audio sugli occhiali",
+  "Glasses settings": "Impostazioni degli occhiali",
+  "The server and the code can be changed only on the glasses (Menu → Phone).": "Server e codice si cambiano solo sugli occhiali (Menu → Telefono).",
 };
 const ITALIAN = document.documentElement.lang === "it";
 const T = (s) => (ITALIAN && IT[s]) || s;
@@ -331,16 +391,19 @@ async function poll() {
     failures = 0;
     connected(true, T("connected"));
     render(s);
+    if (tabNow === "downloads") loadDownloads();
   } catch (e) {
     failures++;
     if (failures >= 2 || !state) connected(false, T("not connected"));
   }
 }
 
+const REPEAT = ["🔁 Repeat: off", "🔂 Repeat: this video", "🔁 Repeat: whole queue"];
 const LABELS = { idle: "", loading: "Loading the video…", buffering: "Waiting for the network…", playing: "Playing", paused: "Paused", error: "Error" };
 
 function render(s) {
   state = s;
+  followSettings(s);
   const v = s.video;
   $("title").textContent = v ? (v.title || "Video " + v.id) : T("No video");
   $("channel").textContent = v ? (v.channel || "") + (s.stream ? " · " + s.stream : "") : T("Paste a link or search below.");
@@ -361,6 +424,27 @@ function render(s) {
   if ([...$("speed").options].some((o) => o.value === sp) && document.activeElement !== $("speed")) $("speed").value = sp;
   $("nextBtn").disabled = !(s.queue && s.queue.length);
   renderQueue(s.queue || []);
+  renderDownloadButton(s);
+  $("audioBtn").textContent = s.audioOnly ? T("♪ Music only: on") : T("♪ Music only");
+  $("audioBtn").classList.toggle("accent", !!s.audioOnly);
+  $("audioBtn").setAttribute("aria-pressed", s.audioOnly ? "true" : "false");
+  $("repeatBtn").textContent = T(REPEAT[s.repeat] || REPEAT[0]);
+  $("repeatBtn").classList.toggle("accent", !!s.repeat);
+  $("dCount").textContent = s.downloads ? "(" + s.downloads + ")" : "";
+}
+
+/** The video playing: "Download", how far it got, or saved. */
+function renderDownloadButton(s) {
+  const b = $("dlBtn");
+  const v = s.video;
+  let text = T("⬇ Download");
+  if (v && v.live) text = T("Live streams cannot be downloaded");
+  else if (s.offline || s.download === "done") text = T("✓ Saved offline");
+  else if (s.download === "running") text = "⬇ " + (s.downloadPercent || 0) + "%";
+  else if (s.download === "waiting") text = T("⬇ Waiting…");
+  else if (s.download === "failed") text = T("↻ Download again");
+  b.textContent = text;
+  b.disabled = !v || v.live || s.offline || s.download === "done" || s.download === "running" || s.download === "waiting";
 }
 
 // ------------------------------------------------------------------ commands
@@ -394,6 +478,9 @@ $("seek").addEventListener("change", async () => {
   dragging = false;
 });
 $("speed").addEventListener("change", () => command("speed", Number($("speed").value)));
+$("audioBtn").addEventListener("click", () => command("audioOnly", state && state.audioOnly ? 0 : 1));
+// Off → this video → the whole queue → off.
+$("repeatBtn").addEventListener("click", () => command("repeat", (((state && state.repeat) || 0) + 1) % 3));
 
 // ------------------------------------------------------------------ links
 
@@ -418,6 +505,13 @@ $("playLink").addEventListener("click", async () => {
 });
 $("queueLink").addEventListener("click", async () => {
   if (await openLink($("link").value.trim(), true)) $("link").value = "";
+});
+$("downloadLink").addEventListener("click", async () => {
+  if (await download($("link").value.trim())) $("link").value = "";
+});
+$("dlBtn").addEventListener("click", () => {
+  const v = state && state.video;
+  if (v) download(v.url, meta(v));
 });
 $("link").addEventListener("keydown", (e) => {
   if (e.key === "Enter") { e.preventDefault(); $("playLink").click(); }
@@ -503,6 +597,7 @@ async function loadHistory(clear) {
       box.appendChild(itemRow(v, subtitle(v, at), [
         ["▶", "Watch (resumes where you left off)", () => openLink(v.url, false, meta(v))],
         ["＋", "Add to the queue", () => openLink(v.url, true, meta(v))],
+        ["⬇", "Download for offline", () => download(v.url, meta(v))],
       ]));
     });
     $("clearHistory").classList.toggle("hidden", !r.history.length);
@@ -514,15 +609,113 @@ $("clearHistory").addEventListener("click", () => {
   if (confirm(T("Clear the glasses' history?"))) loadHistory(true);
 });
 
+let tabNow = "queue";
 function tab(which) {
+  tabNow = which;
   $("tabQueue").classList.toggle("on", which === "queue");
   $("tabHistory").classList.toggle("on", which === "history");
+  $("tabDownloads").classList.toggle("on", which === "downloads");
   $("queueBox").classList.toggle("hidden", which !== "queue");
   $("historyBox").classList.toggle("hidden", which !== "history");
+  $("downloadsBox").classList.toggle("hidden", which !== "downloads");
   if (which === "history") loadHistory();
+  if (which === "downloads") loadDownloads();
 }
 $("tabQueue").addEventListener("click", () => tab("queue"));
 $("tabHistory").addEventListener("click", () => tab("history"));
+$("tabDownloads").addEventListener("click", () => tab("downloads"));
+
+// ------------------------------------------------------------------ offline videos
+
+function size(bytes) {
+  const b = Math.max(0, bytes || 0);
+  let v = b / 1024, unit = "KB";
+  if (b >= 1024 * 1024 * 1024) { v = b / (1024 * 1024 * 1024); unit = "GB"; }
+  else if (b >= 1024 * 1024) { v = b / (1024 * 1024); unit = "MB"; }
+  const n = unit === "KB" || v >= 100 ? v.toFixed(0) : v.toFixed(1);
+  return (ITALIAN ? n.replace(".", ",") : n) + " " + unit;
+}
+
+async function download(url, extra) {
+  if (!url) {
+    toast(T("Paste a YouTube link first"), true);
+    return false;
+  }
+  try {
+    const r = await api("/api/download", Object.assign({ url }, extra || {}));
+    renderDownloads(r);
+    toast(state && state.audioOnly ? T("Downloading the audio on the glasses") : T("Downloading on the glasses"));
+    poll();
+    return true;
+  } catch (e) {
+    toast(e.message, true);
+    return false;
+  }
+}
+
+async function downloadOp(action, id) {
+  try {
+    renderDownloads(await api("/api/downloads", { action, id }));
+  } catch (e) {
+    toast(e.message, true);
+  }
+}
+
+let downloadsBusy = false;
+async function loadDownloads() {
+  if (downloadsBusy) return;
+  downloadsBusy = true;
+  try {
+    renderDownloads(await api("/api/downloads"));
+  } catch (e) {
+    toast(e.message, true);
+  } finally {
+    downloadsBusy = false;
+  }
+}
+
+let downloadsKey = "";
+function renderDownloads(r) {
+  $("space").textContent = r.downloads.length ? size(r.used) + T(" used · ") + size(r.free) + T(" free on the glasses") : "";
+  $("dCount").textContent = r.downloads.length ? "(" + r.downloads.length + ")" : "";
+  // Rebuilt only when something changes: the buttons don't flicker while the progress runs.
+  const key = JSON.stringify(r.downloads.map((d) => [d.id, d.title, d.state, d.percent, d.error]));
+  if (key === downloadsKey) return;
+  downloadsKey = key;
+  const box = $("downloads");
+  box.replaceChildren();
+  if (!r.downloads.length) box.appendChild(el("div", "empty", T("No videos saved yet. Use \"Download\" on a link, a result or the video playing: saved videos play on the glasses without Internet.")));
+  r.downloads.forEach((d) => {
+    let sub, actions;
+    const remove = () => { if (d.state !== "done" || confirm(T("Delete this video from the glasses?"))) downloadOp("remove", d.id); };
+    if (d.state === "done") {
+      sub = subtitle(d, (d.audioOnly ? "♪ " : "") + size(d.totalBytes));
+      actions = [
+        ["▶", "Watch now", () => openLink(d.url, false, meta(d))],
+        ["＋", "Add to the queue", () => openLink(d.url, true, meta(d))],
+        ["✕", "Delete from the glasses", remove],
+      ];
+    } else if (d.state === "failed") {
+      sub = T("Error: ") + d.error;
+      actions = [["↻", "Try again", () => downloadOp("retry", d.id)], ["✕", "Delete from the glasses", remove]];
+    } else {
+      sub = d.state === "running"
+        ? d.percent + "%" + (d.totalBytes ? " · " + size(d.doneBytes) + " / " + size(d.totalBytes) : "")
+        : T("waiting");
+      actions = [["✕", "Stop the download", remove]];
+    }
+    const row = itemRow(d, sub, actions);
+    if (d.state === "failed") row.querySelector(".s").classList.add("err");
+    if (d.state === "running" || d.state === "waiting") {
+      const bar = el("div", "bar");
+      const fill = el("div");
+      fill.style.width = (d.percent || 0) + "%";
+      bar.appendChild(fill);
+      row.children[1].appendChild(bar);
+    }
+    box.appendChild(row);
+  });
+}
 
 // ------------------------------------------------------------------ search
 
@@ -551,6 +744,7 @@ async function search(more) {
       box.appendChild(itemRow(v, subtitle(v), [
         ["▶", "Watch now", () => openLink(v.url, false, meta(v))],
         ["＋", "Add to the queue", () => openLink(v.url, true, meta(v))],
+        ...(v.live ? [] : [["⬇", "Download for offline", () => download(v.url, meta(v))]]),
       ]));
     });
     $("more").classList.toggle("hidden", !r.more);
@@ -570,9 +764,117 @@ $("more").addEventListener("click", () => search(true));
 
 // ------------------------------------------------------------------ go
 
-poll();
-setInterval(poll, 1000);
-document.addEventListener("visibilitychange", () => { if (!document.hidden) poll(); });
+// ------------------------------------------------------------------ glasses settings
+// The same choices as the glasses' menus, read when the section opens and again whenever the
+// glasses say they changed (settingsStamp in the state), also from their own menu.
+
+let settingsStamp = null;
+let settingsBusy = false;
+let settingsScroll = false;   // after a language change: the section is brought into view once loaded
+
+async function loadSettings() {
+  try {
+    renderSettings(await api("/api/settings"));
+  } catch (e) {
+    toast(e.message, true);
+  }
+}
+
+async function setSetting(key, value) {
+  if (settingsBusy) return;
+  settingsBusy = true;
+  try {
+    const r = await api("/api/settings", { key, value });
+    // The page follows the glasses' language: loaded again in the new one, with this section open.
+    if (key === "language") {
+      sessionStorage.setItem("ytlite-settings-open", "1");
+      location.reload();
+      return;
+    }
+    renderSettings(r);
+    poll();   // the Music only and Repeat buttons follow
+  } catch (e) {
+    toast(e.message, true);
+  } finally {
+    settingsBusy = false;
+  }
+}
+
+function renderSettings(r) {
+  const box = $("settings");
+  box.textContent = "";
+  let group = "";
+  r.settings.forEach((s) => {
+    if (s.group !== group) {
+      group = s.group;
+      const g = document.createElement("div");
+      g.className = "group";
+      g.textContent = group;
+      box.appendChild(g);
+    }
+    const d = document.createElement("div");
+    d.className = "setting";
+    const l = document.createElement("div");
+    l.className = "l";
+    l.textContent = s.label;
+    d.appendChild(l);
+    const seg = document.createElement("div");
+    seg.className = "seg";
+    seg.setAttribute("role", "group");
+    seg.setAttribute("aria-label", s.label);
+    s.options.forEach((o, i) => {
+      const b = document.createElement("button");
+      b.textContent = o;
+      if (i === s.value) b.className = "on";
+      b.setAttribute("aria-pressed", String(i === s.value));
+      b.disabled = !s.enabled;
+      b.addEventListener("click", () => { if (i !== s.value) setSetting(s.key, i); });
+      seg.appendChild(b);
+    });
+    d.appendChild(seg);
+    if (s.help) {
+      const h = document.createElement("div");
+      h.className = "h";
+      h.textContent = s.help;
+      d.appendChild(h);
+    }
+    box.appendChild(d);
+  });
+  if (settingsScroll) {
+    settingsScroll = false;
+    $("settingsBox").scrollIntoView();
+  }
+}
+
+$("settingsBox").addEventListener("toggle", () => { if ($("settingsBox").open) loadSettings(); });
+if (sessionStorage.getItem("ytlite-settings-open")) {
+  sessionStorage.removeItem("ytlite-settings-open");
+  settingsScroll = true;
+  $("settingsBox").open = true;
+}
+
+/** Called with every state: the open settings are read again if they changed on the glasses. */
+function followSettings(s) {
+  if (s.settingsStamp === settingsStamp) return;
+  const first = settingsStamp === null;
+  settingsStamp = s.settingsStamp;
+  if (!first && $("settingsBox").open && !settingsBusy) loadSettings();
+}
+
+// Every second while a video plays or loads (the time bar moves) and on the Offline tab;
+// every 3 s otherwise, so the glasses' Wi-Fi can rest. Hidden page: no requests.
+let pollTimer = 0;
+function pollDelay() {
+  const moving = state && (state.state === "playing" || state.state === "buffering" || state.state === "loading");
+  return moving || tabNow === "downloads" ? 1000 : 3000;
+}
+async function pollLoop() {
+  await poll();
+  clearTimeout(pollTimer);
+  pollTimer = setTimeout(pollLoop, pollDelay());
+}
+pollLoop();
+document.addEventListener("visibilitychange", () => { if (!document.hidden) pollLoop(); });
 </script>
 </body>
 </html>

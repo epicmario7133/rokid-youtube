@@ -43,6 +43,24 @@ class ServerTest {
         override fun queue(action: String, index: Int): String? = if (index < 0) "no" else null
         override fun history() = JSONArray().put(JSONObject().put("id", "x"))
         override fun clearHistory() {}
+        val downloads = ArrayList<Pair<VideoLink, VideoItem?>>()
+        val downloadActions = ArrayList<Pair<String, String>>()
+        override fun download(link: VideoLink, item: VideoItem?): String? {
+            downloads.add(link to item)
+            return if (item?.live == true) "Live streams cannot be downloaded." else null
+        }
+        override fun downloads() = JSONObject().put("downloads", JSONArray().apply { downloads.forEach { put(JSONObject().put("id", it.first.id)) } })
+            .put("used", 0).put("free", 1000)
+        override fun downloadAction(action: String, id: String): String? {
+            downloadActions.add(action to id)
+            return if (action == "remove" || action == "retry") null else "Unknown command"
+        }
+        var settings = Settings()
+        override fun settings() = RemoteApi.settingsJson(SettingsList.items(settings, levelSensor = true))
+        override fun setSetting(key: String, value: Int): String? {
+            settings = SettingsList.set(settings, key, value) ?: return "Unknown setting"
+            return null
+        }
     }
 
     private fun api(fake: Fake, code: String? = "1234") = RemoteApi(
@@ -136,6 +154,53 @@ class ServerTest {
         assertEquals(404, a.handle(req("GET", "/nothing")).status)
         val wrong = a.handle(req("GET", "/api/state", headers = emptyMap()))
         assertEquals("code", JSONObject(String(wrong.body)).getString("kind"))
+    }
+
+    @Test
+    fun downloadsForOfflineViewing() {
+        val f = Fake()
+        val a = api(f)
+        val r = a.handle(req("POST", "/api/download", """{"url":"https://youtu.be/aqz-KE-bpKQ","title":"BBB","duration":635}"""))
+        assertEquals(200, r.status)
+        assertEquals("aqz-KE-bpKQ", JSONObject(String(r.body)).getJSONArray("downloads").getJSONObject(0).getString("id"))
+        assertEquals(VideoItem("aqz-KE-bpKQ", "BBB", "", 635), f.downloads[0].second)
+        // From the "Share" button with an HTTP shortcuts app: everything in the address.
+        assertEquals(200, a.handle(req("GET", "/api/download?url=https%3A%2F%2Fyoutu.be%2Faqz-KE-bpKQ&c=1234", headers = emptyMap())).status)
+        assertEquals(null, f.downloads[1].second)
+        val live = a.handle(req("POST", "/api/download", """{"url":"https://youtu.be/aqz-KE-bpKQ","title":"Live","live":true}"""))
+        assertEquals(400, live.status)
+        assertEquals("Live streams cannot be downloaded.", JSONObject(String(live.body)).getString("error"))
+        assertEquals(400, a.handle(req("POST", "/api/download", """{"url":"nope"}""")).status)
+        assertEquals(200, a.handle(req("GET", "/api/downloads")).status)
+        assertEquals(200, a.handle(req("POST", "/api/downloads", """{"action":"retry","id":"aqz-KE-bpKQ"}""")).status)
+        assertEquals("retry" to "aqz-KE-bpKQ", f.downloadActions.last())
+        assertEquals(400, a.handle(req("POST", "/api/downloads", """{"action":"huh","id":"x"}""")).status)
+        assertEquals(401, a.handle(req("GET", "/api/downloads", headers = emptyMap())).status)
+        // Music only and repeat go through the commands, like the others.
+        assertEquals(200, a.handle(req("POST", "/api/command", """{"action":"repeat","value":2}""")).status)
+        assertEquals("repeat" to 2.0, f.commands.last())
+    }
+
+    @Test
+    fun settingsFromThePhone() {
+        val f = Fake()
+        val a = api(f)
+        val r = a.handle(req("GET", "/api/settings"))
+        assertEquals(200, r.status)
+        val list = JSONObject(String(r.body)).getJSONArray("settings")
+        val brightness = (0 until list.length()).map { list.getJSONObject(it) }.first { it.getString("key") == "brightness" }
+        assertEquals("Display", brightness.getString("group"))
+        assertEquals(listOf("25%", "50%", "75%", "100%"), (0 until 4).map { brightness.getJSONArray("options").getString(it) })
+        assertEquals(3, brightness.getInt("value"))
+        // Set: the answer is the new list.
+        val set = a.handle(req("POST", "/api/settings", """{"key":"brightness","value":1}"""))
+        assertEquals(200, set.status)
+        assertEquals(1, f.settings.brightness)
+        assertTrue(String(set.body).contains("\"settings\""))
+        assertEquals(400, a.handle(req("POST", "/api/settings", """{"key":"brightness","value":9}""")).status)
+        assertEquals(400, a.handle(req("POST", "/api/settings", """{"key":"server","value":0}""")).status)
+        assertEquals(400, a.handle(req("POST", "/api/settings", """{"key":"brightness"}""")).status)
+        assertEquals(401, a.handle(req("GET", "/api/settings", headers = emptyMap())).status)
     }
 
     @Test

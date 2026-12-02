@@ -48,6 +48,10 @@ object Choices {
     val LANGUAGE = Choice(Opt("Automatic", "Automatica", 0), Opt("English", 1), Opt("Italiano", 2))
     /** "Keep level": off, on, or on with the sensor read the other way round (in case the glasses mount it so). */
     val LEVEL = Choice(Opt("Off", "No", 0), Opt("On", "Sì", 1), Opt("On, reversed", "Sì, al contrario", 2))
+    /** At the end of a video: stop (or the next in the queue), the same video again, or the whole queue round and round. */
+    val REPEAT = Choice(Opt("Off", "No", 0), Opt("This video", "Questo video", 1), Opt("The whole queue", "Tutta la coda", 2))
+    const val REPEAT_ONE = 1
+    const val REPEAT_ALL = 2
 }
 
 data class Settings(
@@ -65,7 +69,12 @@ data class Settings(
     val level: Int = 0,
     /** Tilt of the head, in degrees, that counts as "straight" (set by "Calibrate"). */
     val levelStraight: Float = 0f,
+    /** "Music only": just the audio, no picture (less data and battery); downloads save only the audio. */
+    val audioOnly: Boolean = false,
+    /** [Choices.REPEAT]. */
+    val repeat: Int = 0,
 ) {
+    val repeatValue get() = Choices.REPEAT.value(repeat)
     val levelOn get() = Choices.LEVEL.value(level) != 0
     val levelReversed get() = Choices.LEVEL.value(level) == 2
     val styleValue get() = Style.entries[style.coerceIn(0, Style.entries.size - 1)]
@@ -96,6 +105,8 @@ class Prefs(context: Context) {
         language = sp.getInt("language", 0),
         level = sp.getInt("level", 0),
         levelStraight = sp.getFloat("levelStraight", 0f),
+        audioOnly = sp.getBoolean("audioOnly", false),
+        repeat = sp.getInt("repeat", 0),
     )
 
     fun save(s: Settings) {
@@ -106,6 +117,7 @@ class Prefs(context: Context) {
             .putBoolean("server", s.server).putBoolean("needCode", s.needCode)
             .putInt("language", s.language)
             .putInt("level", s.level).putFloat("levelStraight", s.levelStraight)
+            .putBoolean("audioOnly", s.audioOnly).putInt("repeat", s.repeat)
             .apply()
     }
 

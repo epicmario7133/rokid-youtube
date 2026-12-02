@@ -9,6 +9,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.PowerManager
 import android.os.SystemClock
 import android.util.Log
 import android.view.KeyEvent
@@ -19,6 +20,7 @@ import android.view.WindowManager
 import android.widget.FrameLayout
 import android.window.OnBackInvokedCallback
 import android.window.OnBackInvokedDispatcher
+import androidx.media3.common.C
 import androidx.media3.common.util.UnstableApi
 import it.rokidyoutube.input.InputRouter
 import it.rokidyoutube.input.InputSink
@@ -29,9 +31,13 @@ import it.rokidyoutube.library.History
 import it.rokidyoutube.library.JsonFile
 import it.rokidyoutube.library.PlayQueue
 import it.rokidyoutube.library.VideoItem
+import it.rokidyoutube.offline.DownloadState
+import it.rokidyoutube.offline.Offline
 import it.rokidyoutube.player.HeadLevel
 import it.rokidyoutube.player.LevelMath
+import it.rokidyoutube.player.PlaybackService
 import it.rokidyoutube.player.Player
+import it.rokidyoutube.player.Power
 import it.rokidyoutube.player.RenderParams
 import it.rokidyoutube.player.VideoRenderer
 import it.rokidyoutube.remote.HttpServer
@@ -83,6 +89,12 @@ class MainActivity : Activity(), InputSink, Player.Listener, RemoteControl {
     private val history = History()
     private lateinit var queueFile: JsonFile
     private lateinit var historyFile: JsonFile
+    /** Videos saved on the glasses, to watch without Internet. */
+    private lateinit var offline: Offline
+    /** The offline video whose page is open on the glasses. */
+    private var downloadPage: String? = null
+    /** "Delete" chosen once on that page: the next tap confirms. */
+    private var confirmDelete = false
 
     private var server: HttpServer? = null
     private var serverError: String? = null
@@ -103,6 +115,14 @@ class MainActivity : Activity(), InputSink, Player.Listener, RemoteControl {
     private var loadToken = 0
     private var retried = false
     private var errorMessage = ""
+    /** The video being opened stays paused when ready (it was paused before "Music only" changed). */
+    private var startPaused = false
+
+    // Battery: the display kept on only while a video is watched; "Music only" goes on with it off.
+    private var screenKept = false
+    /** The service that keeps the app alive for "Music only" in the background is running. */
+    private var serviceOn = false
+    private var serviceTitle = ""
 
     private var lastKey = ""
     private var showProgressUntil = 0L
@@ -111,7 +131,7 @@ class MainActivity : Activity(), InputSink, Player.Listener, RemoteControl {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        // The display is kept on only while a video plays (updatePower), not on the menu pages.
         prefs = Prefs(this)
         settings = prefs.load()
         I18n.choice = Choices.LANGUAGE.value(settings.language)
@@ -122,6 +142,13 @@ class MainActivity : Activity(), InputSink, Player.Listener, RemoteControl {
         historyFile = JsonFile(File(filesDir, "history.json"), oldName = "cronologia.json")
         queueFile.read()?.let { queue.load(it) }
         historyFile.read()?.let { history.load(it) }
+        // App folder on the shared memory (it can be copied to a PC); the internal one if it is missing.
+        offline = Offline(
+            dir = File(getExternalFilesDir(null) ?: filesDir, "downloads"),
+            file = JsonFile(File(filesDir, "downloads.json")),
+            post = { block -> handler.post(block) },
+            changed = { onDownloadsChanged() },
+        )
 
         player = Player(this, this)
         renderer = VideoRenderer(
@@ -151,6 +178,8 @@ class MainActivity : Activity(), InputSink, Player.Listener, RemoteControl {
         handler.post(ticker)
         // NewPipe ready before the first link: the first video starts a little sooner.
         io.execute { runCatching { YouTube.init() } }
+        // Downloads left halfway the last time continue.
+        offline.start()
     }
 
     private fun hideSystemBars() {
@@ -222,13 +251,14 @@ class MainActivity : Activity(), InputSink, Player.Listener, RemoteControl {
 
     /** Runs on the main thread and waits (at most 2 s): for the phone's requests. */
     private fun onMain(block: () -> Any?): Any? {
-        if (Looper.myLooper() == Looper.getMainLooper()) return block()
+        if (Looper.myLooper() == Looper.getMainLooper()) return block().also { updatePower(fromPhone = true) }
         val latch = CountDownLatch(1)
         var result: Any? = null
         var error: Throwable? = null
         handler.post {
             try {
                 result = block()
+                updatePower(fromPhone = true)
             } catch (t: Throwable) {
                 error = t
             } finally {
@@ -264,12 +294,23 @@ class MainActivity : Activity(), InputSink, Player.Listener, RemoteControl {
             .put("stream", loaded?.description ?: "")
             .put("quality", Choices.QUALITY.label(settings.quality))
             .put("queue", JSONArray().apply { queue.items.forEach { put(RemoteApi.itemJson(it)) } })
-        if (v != null) o.put("video", RemoteApi.itemJson(v))
+            .put("offline", loaded?.offline == true)
+            .put("audioOnly", settings.audioOnly)
+            .put("repeat", settings.repeat)
+            // Changes when any setting changes (also from the glasses' menu): the phone reads them again.
+            .put("settingsStamp", settings.hashCode())
+            .put("downloads", offline.entries.size)
+        if (v != null) {
+            o.put("video", RemoteApi.itemJson(v))
+            // The video playing in the offline list: "" (no), waiting, running, done, failed.
+            val d = offline.get(v.id)
+            o.put("download", d?.state?.key ?: "").put("downloadPercent", d?.percent ?: 0)
+        }
         return o
     }
 
     override fun open(link: VideoLink, item: VideoItem?, enqueue: Boolean) {
-        val known = item ?: history.get(link.id)?.item ?: VideoItem(link.id)
+        val known = item ?: history.get(link.id)?.item ?: offline.get(link.id)?.item ?: VideoItem(link.id)
         if (enqueue) {
             queue.add(known)
             saveQueue()
@@ -291,6 +332,20 @@ class MainActivity : Activity(), InputSink, Player.Listener, RemoteControl {
                 return null
             }
             "next" -> return if (nextInQueue()) null else tr("The queue is empty.", "La coda è vuota.")
+            // value: 0/1 (no value: switch).
+            "audioOnly" -> {
+                val on = value?.let { it != 0.0 } ?: !settings.audioOnly
+                update(settings.copy(audioOnly = on))
+                overlay.showToast(if (on) tr("Music only: no picture", "Solo musica: niente immagine") else tr("Music only: off", "Solo musica: spento"))
+                return null
+            }
+            // value: 0 off, 1 this video, 2 the whole queue (no value: the next one).
+            "repeat" -> {
+                val r = value?.toInt()?.let { Choices.REPEAT.clamp(it) } ?: Choices.REPEAT.next(settings.repeat)
+                update(settings.copy(repeat = r))
+                overlay.showToast(tr("Repeat: ", "Ripeti: ") + Choices.REPEAT.label(r))
+                return null
+            }
             "stop" -> {
                 if (current != null) closeVideo()
                 return null
@@ -352,6 +407,88 @@ class MainActivity : Activity(), InputSink, Player.Listener, RemoteControl {
         refresh()
     }
 
+    // ------------------------------------------------------------------ offline videos
+
+    override fun download(link: VideoLink, item: VideoItem?): String? {
+        val known = item ?: current?.takeIf { it.id == link.id } ?: history.get(link.id)?.item ?: VideoItem(link.id)
+        return startDownload(known)
+    }
+
+    /** Adds a video to the offline list (or tries again a failed one). null if it went fine, otherwise the reason. */
+    private fun startDownload(item: VideoItem): String? {
+        if (item.live) return tr("Live streams cannot be downloaded.", "Le dirette non si possono scaricare.")
+        val e = offline.get(item.id)
+        when (e?.state) {
+            null -> offline.add(item, settings.maxHeight, audioOnly = settings.audioOnly)
+            DownloadState.FAILED -> offline.retry(item.id)
+            DownloadState.DONE -> {
+                overlay.showToast(tr("Already saved: ", "Già salvato: ") + item.label)
+                return null
+            }
+            else -> Unit
+        }
+        overlay.showToast(tr("Downloading: ", "Scarico: ") + item.label)
+        refresh()
+        return null
+    }
+
+    override fun downloads(): JSONObject = JSONObject()
+        .put("downloads", JSONArray().apply { offline.entries.forEach { put(RemoteApi.downloadJson(it)) } })
+        .put("used", offline.usedBytes)
+        .put("free", offline.freeBytes)
+
+    override fun downloadAction(action: String, id: String): String? {
+        val ok = when (action) {
+            "remove" -> {
+                removeDownload(id)?.let { return it }
+                true
+            }
+            "retry" -> offline.retry(id)
+            else -> return tr("Unknown command: ", "Comando sconosciuto: ") + action
+        }
+        return if (ok) null else tr("The video is no longer in the list.", "Il video non è più nella lista.")
+    }
+
+    /** null if it went fine, otherwise the reason. */
+    private fun removeDownload(id: String): String? {
+        // The player reads the files again at every jump: they cannot go while the video is open.
+        if (current?.id == id && loaded?.offline == true) {
+            return tr("Close the video first: it is playing from the saved file.", "Prima chiudi il video: sta andando dal file salvato.")
+        }
+        if (!offline.remove(id)) return tr("The video is no longer in the list.", "Il video non è più nella lista.")
+        return null
+    }
+
+    private fun onDownloadsChanged() {
+        when (menu.screen) {
+            Screen.DOWNLOADS, Screen.DOWNLOAD, Screen.PAUSE, Screen.HOME -> refresh()
+            else -> Unit
+        }
+    }
+
+    // ------------------------------------------------------------------ settings from the phone
+
+    override fun settings(): JSONObject = RemoteApi.settingsJson(SettingsList.items(settings, headLevel.available))
+
+    override fun setSetting(key: String, value: Int): String? {
+        if (key == "level" && !headLevel.available) {
+            return tr("These glasses have no tilt sensor.", "Questi occhiali non hanno il sensore d'inclinazione.")
+        }
+        val s = SettingsList.set(settings, key, value)
+            ?: return tr("Unknown setting or value: ", "Impostazione o valore sconosciuti: ") + "$key = $value"
+        // As on the glasses: "Keep level" just turned on, the head is straight now.
+        if (key == "level" && !settings.levelOn && s.levelOn) calibrateNext = true
+        update(s)
+        refresh()
+        SettingsList.items(settings, headLevel.available).firstOrNull { it.key == key }?.let {
+            overlay.showToast(it.label + ": " + it.options[it.value])
+        }
+        return null
+    }
+
+    private fun storageLine() = Format.size(offline.usedBytes) + tr(" used · ", " occupati · ") +
+        Format.size(offline.freeBytes) + tr(" free", " liberi")
+
     private fun fetchTitle(id: String) {
         bg.execute {
             val info = runCatching { YouTube.info(id) }.getOrNull() ?: return@execute
@@ -366,8 +503,11 @@ class MainActivity : Activity(), InputSink, Player.Listener, RemoteControl {
 
     // ------------------------------------------------------------------ playback
 
-    /** Opens a video: extraction in the background, then the player. [startMs] null = from the history. */
-    private fun openVideo(item: VideoItem, startMs: Long?, fresh: Boolean = false) {
+    /**
+     * Opens a video: extraction in the background, then the player. [startMs] null = from the history.
+     * [keepMenu]: the menu stays open (a setting changed from there); [paused]: it does not start by itself.
+     */
+    private fun openVideo(item: VideoItem, startMs: Long?, fresh: Boolean = false, keepMenu: Boolean = false, paused: Boolean = false) {
         if (!fresh) {
             savePosition()
             retried = false
@@ -381,11 +521,19 @@ class MainActivity : Activity(), InputSink, Player.Listener, RemoteControl {
         errorMessage = ""
         overlay.progress = null
         overlay.status = tr("Loading the video…\n", "Carico il video…\n") + item.label
-        menu.close()
+        startPaused = paused
+        if (!keepMenu) menu.close()
         refresh()
+        updatePower()
+        val audioOnly = settings.audioOnly
+        // Saved on the glasses: straight from the files, no Internet needed.
+        offline.local(item.id, audioOnly)?.let {
+            onLoaded(Result.success(it), startMs)
+            return
+        }
         val maxHeight = settings.maxHeight
         io.execute {
-            val result = runCatching { YouTube.load(item.id, maxHeight, fresh) }
+            val result = runCatching { YouTube.load(item.id, maxHeight, fresh, audioOnly) }
             handler.post { if (token == loadToken) onLoaded(result, startMs) }
         }
     }
@@ -410,13 +558,34 @@ class MainActivity : Activity(), InputSink, Player.Listener, RemoteControl {
         }
         overlay.status = tr("Loading the video…\n", "Carico il video…\n") + l.item.label
         try {
-            player.open(sources.build(l), start, play = menu.screen == null)
+            if (!l.hasPicture) clearPicture()
+            player.open(sources.build(l), start, play = menu.screen == null && !startPaused)
         } catch (e: Exception) {
             Log.w(TAG, "Source not created", e)
             showError(tr("Cannot prepare the video: ", "Non riesco a preparare il video: ") + (e.message ?: e.javaClass.simpleName))
             return
         }
         refresh()
+    }
+
+    /** No picture ("Music only"): nothing on the display but the time bar, at the bottom. */
+    private fun clearPicture() {
+        renderer.clear()
+        overlay.videoWidth = 0
+        overlay.videoHeight = 0
+        overlay.invalidate()
+    }
+
+    /** "Music only" changed during a video: opened again at the same point, with or without the picture. */
+    private fun reopenCurrent() {
+        val v = current ?: return
+        if (v.live) {
+            if (settings.audioOnly) clearPicture()
+            return
+        }
+        val at = if (!loading && player.isReady) player.position else null
+        val paused = !loading && player.isReady && !player.wantsToPlay
+        openVideo(v, at, keepMenu = menu.screen != Screen.MESSAGE, paused = paused)
     }
 
     private fun showError(message: String) {
@@ -428,6 +597,7 @@ class MainActivity : Activity(), InputSink, Player.Listener, RemoteControl {
         renderer.clear()
         menu.open(Screen.MESSAGE)
         refresh()
+        updatePower()
     }
 
     override fun onReady() {
@@ -446,12 +616,75 @@ class MainActivity : Activity(), InputSink, Player.Listener, RemoteControl {
         overlay.invalidate()
     }
 
-    override fun onStateChanged() = updateProgress()
+    override fun onStateChanged() {
+        updateProgress()
+        updatePower()
+    }
+
+    /**
+     * Battery. The display stays on only while a video with a picture plays or loads; with
+     * "Music only" a foreground service lets the music go on with the display off, and the
+     * player keeps the processor (and the Wi-Fi) awake while it plays. [fromPhone]: a request
+     * from the phone page, which turns the display on when there is something to see.
+     */
+    private fun updatePower(fromPhone: Boolean = false) {
+        val v = current
+        val failed = errorMessage.isNotEmpty()
+        val keep = Power.keepScreenOn(
+            hasVideo = v != null,
+            failed = failed,
+            loading = loading,
+            wantsToPlay = player.wantsToPlay,
+            picture = !settings.audioOnly && loaded?.hasPicture != false,
+        )
+        if (keep != screenKept) {
+            screenKept = keep
+            if (keep) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
+
+        val background = Power.playInBackground(v != null, failed, settings.audioOnly)
+        if (background && v != null) {
+            when {
+                // Android starts the service only while the app is on screen: otherwise at the next onResume.
+                !serviceOn && resumed -> {
+                    serviceOn = PlaybackService.start(this, v.label)
+                    serviceTitle = v.label
+                }
+                serviceOn && serviceTitle != v.label -> {
+                    PlaybackService.update(this, v.label)
+                    serviceTitle = v.label
+                }
+            }
+        } else if (serviceOn) {
+            PlaybackService.stop(this)
+            serviceOn = false
+        }
+        player.wakeMode = when {
+            !serviceOn -> C.WAKE_MODE_NONE
+            loaded?.offline == true -> C.WAKE_MODE_LOCAL
+            else -> C.WAKE_MODE_NETWORK
+        }
+
+        if (fromPhone) {
+            val pm = getSystemService(PowerManager::class.java) ?: return
+            if (Power.wakeForPhone(pm.isInteractive, keep, background, serviceOn, loading || player.wantsToPlay)) {
+                // Still the way for an app to turn the display on by itself; the lock ends after 3 s.
+                @Suppress("DEPRECATION")
+                val flags = PowerManager.SCREEN_BRIGHT_WAKE_LOCK or PowerManager.ACQUIRE_CAUSES_WAKEUP
+                pm.newWakeLock(flags, "YTLite:phone").acquire(3_000)
+            }
+        }
+    }
 
     override fun onFinished() {
         current?.let {
             history.setPosition(it.id, 0)
             saveHistory()
+            // "Repeat: the whole queue": the video that ended goes back to the end of the queue (alone, it starts again).
+            if (settings.repeatValue == Choices.REPEAT_ALL && !it.live) {
+                queue.add(it)
+                saveQueue()
+            }
         }
         if (!nextInQueue()) {
             overlay.showToast(tr("End of the video", "Fine del video"))
@@ -461,6 +694,15 @@ class MainActivity : Activity(), InputSink, Player.Listener, RemoteControl {
 
     override fun onFailed(message: String, expired: Boolean) {
         val v = current ?: return
+        if (loaded?.offline == true) {
+            showError(
+                tr(
+                    "The saved video cannot be read: delete it from \"Offline videos\" and download it again.",
+                    "Il video salvato non si riesce a leggere: eliminalo da \"Video offline\" e scaricalo di nuovo.",
+                ),
+            )
+            return
+        }
         if (expired && !retried) {
             // Expired addresses (the video was paused for hours): new extraction, same point.
             retried = true
@@ -492,6 +734,7 @@ class MainActivity : Activity(), InputSink, Player.Listener, RemoteControl {
         overlay.progress = null
         menu.open(Screen.HOME)
         refresh()
+        updatePower()
     }
 
     private fun savePosition() {
@@ -539,19 +782,22 @@ class MainActivity : Activity(), InputSink, Player.Listener, RemoteControl {
         val v = current
         val ready = v != null && !loading && player.isReady
         val buffering = ready && player.wantsToPlay && player.isBuffering
-        val visible = ready && (settings.progress || !player.wantsToPlay || buffering || SystemClock.uptimeMillis() < showProgressUntil)
+        // With no picture ("Music only") the time bar is all there is: always visible.
+        val noPicture = loaded?.hasPicture == false || (v != null && settings.audioOnly)
+        val visible = ready && (settings.progress || noPicture || !player.wantsToPlay || buffering || SystemClock.uptimeMillis() < showProgressUntil)
+        // Whole seconds, like the time shown: the bar is drawn again once a second, not 4 times.
         overlay.progress = v?.takeIf { visible }?.let {
-            OverlayView.Progress(player.position, player.duration, !player.wantsToPlay, it.label)
+            OverlayView.Progress(player.position / 1000 * 1000, player.duration, !player.wantsToPlay, it.label)
         }
         if (ready) overlay.status = if (buffering && menu.screen == null) tr("Waiting for the network…", "Attendo la rete…") else null
     }
 
-    /** Time bar 4 times a second; position saved every 5 seconds. */
+    /** Time bar 4 times a second (every 5 s with the app off screen); position saved every 5 seconds. */
     private val ticker = object : Runnable {
         override fun run() {
             updateProgress()
             when (menu.screen) {
-                Screen.INFO, Screen.PAUSE, Screen.HOME, Screen.PHONE, Screen.DISPLAY -> refresh()
+                Screen.INFO, Screen.PAUSE, Screen.HOME, Screen.PHONE, Screen.DISPLAY, Screen.DOWNLOADS, Screen.DOWNLOAD -> refresh()
                 else -> Unit
             }
             val now = SystemClock.uptimeMillis()
@@ -559,7 +805,7 @@ class MainActivity : Activity(), InputSink, Player.Listener, RemoteControl {
                 lastSave = now
                 if (player.isPlaying) savePosition()
             }
-            handler.postDelayed(this, 250)
+            handler.postDelayed(this, if (resumed) 250 else 5_000)
         }
     }
 
@@ -577,6 +823,8 @@ class MainActivity : Activity(), InputSink, Player.Listener, RemoteControl {
         )
         overlay.fillScreen = s.fillScreen
         overlay.level = s.levelOn && headLevel.available
+        player.videoEnabled = !s.audioOnly
+        player.repeatOne = s.repeatValue == Choices.REPEAT_ONE
         updateLevelSensor()
         glView.requestRender()
         overlay.invalidate()
@@ -606,10 +854,14 @@ class MainActivity : Activity(), InputSink, Player.Listener, RemoteControl {
 
     private fun update(s: Settings) {
         val serverChanged = s.server != settings.server || s.needCode != settings.needCode
+        val audioChanged = s.audioOnly != settings.audioOnly
         settings = s
+        I18n.choice = Choices.LANGUAGE.value(s.language)
         prefs.save(s)
         applySettings()
         if (serverChanged) updateServer()
+        if (audioChanged) reopenCurrent()
+        updatePower()
     }
 
     private fun appState() = AppState(
@@ -626,6 +878,12 @@ class MainActivity : Activity(), InputSink, Player.Listener, RemoteControl {
         info = infoLines(),
         levelSensor = headLevel.available,
         tilt = headLevel.tilt?.takeIf { headLevel.running }?.let { LevelMath.wrap(it - settings.levelStraight) },
+        downloads = offline.entries,
+        download = downloadPage?.let { offline.get(it) },
+        confirmDelete = confirmDelete,
+        currentDownload = current?.let { offline.get(it.id) },
+        currentLive = current?.live == true,
+        storage = storageLine(),
     )
 
     private fun infoLines(): List<String> {
@@ -652,6 +910,7 @@ class MainActivity : Activity(), InputSink, Player.Listener, RemoteControl {
                     tr("video turned ", "video girato ") + "%+.1f°".format(java.util.Locale.ROOT, renderer.levelAngle)
             },
             tr("Sensors: ", "Sensori: ") + headLevel.allSensors.joinToString(", ").ifBlank { none },
+            tr("Offline videos: ", "Video offline: ") + "${offline.entries.count { it.done }} · " + storageLine(),
             tr("Version ", "Versione ") + "${BuildConfig.VERSION_NAME} · NewPipeExtractor ${BuildConfig.NEWPIPE_VERSION}",
         )
     }
@@ -731,6 +990,34 @@ class MainActivity : Activity(), InputSink, Player.Listener, RemoteControl {
             id == "back" -> if (menu.depth > 1) menu.pop() else rootBack(menu.screen ?: Screen.HOME)
             id == "queue" -> menu.push(Screen.QUEUE)
             id == "history" -> menu.push(Screen.HISTORY)
+            id == "downloads" -> menu.push(Screen.DOWNLOADS)
+            id.startsWith("d:") -> {
+                downloadPage = id.substringAfter(':')
+                confirmDelete = false
+                menu.push(Screen.DOWNLOAD)
+            }
+            id == "dl_watch" -> downloadPage?.let { offline.get(it) }?.let { openVideo(it.item, null) }
+            id == "dl_retry" -> downloadPage?.let { offline.retry(it) }
+            id == "dl_delete" -> confirmDelete = true
+            id == "dl_delete_yes" -> {
+                confirmDelete = false
+                val label = downloadPage?.let { offline.get(it) }?.item?.label.orEmpty()
+                val problem = downloadPage?.let { removeDownload(it) }
+                if (problem != null) {
+                    overlay.showToast(problem)
+                } else {
+                    overlay.showToast(tr("Deleted: ", "Eliminato: ") + label)
+                    menu.pop()
+                }
+            }
+            id == "download" -> current?.let { v ->
+                val e = offline.get(v.id)
+                when {
+                    e == null || e.state == DownloadState.FAILED -> startDownload(v)?.let { overlay.showToast(it) }
+                    e.done -> overlay.showToast(tr("Already saved: it plays without Internet.", "Già salvato: si vede anche senza Internet."))
+                    else -> overlay.showToast(tr("Downloading: ", "Scaricamento: ") + Pages.downloadValue(e))
+                }
+            }
             id == "display" -> menu.push(Screen.DISPLAY)
             id == "playback" -> menu.push(Screen.PLAYBACK)
             id == "phone" -> menu.push(Screen.PHONE)
@@ -753,10 +1040,7 @@ class MainActivity : Activity(), InputSink, Player.Listener, RemoteControl {
                 clearHistory()
                 overlay.showToast(tr("History cleared", "Cronologia svuotata"))
             }
-            id == "language" -> {
-                update(s.copy(language = Choices.LANGUAGE.next(s.language)))
-                I18n.choice = Choices.LANGUAGE.value(settings.language)
-            }
+            id == "language" -> update(s.copy(language = Choices.LANGUAGE.next(s.language)))
 
             id == "style" -> update(s.nextStyle())
             id == "background" -> update(s.nextBackground())
@@ -773,6 +1057,8 @@ class MainActivity : Activity(), InputSink, Player.Listener, RemoteControl {
             }
             id == "quality" -> update(s.copy(quality = Choices.QUALITY.next(s.quality)))
             id == "resume_pos" -> update(s.copy(resume = !s.resume))
+            id == "audio_only" -> update(s.copy(audioOnly = !s.audioOnly))
+            id == "repeat" -> update(s.copy(repeat = Choices.REPEAT.next(s.repeat)))
             id == "progress" -> update(s.copy(progress = !s.progress))
             id == "server" -> update(s.copy(server = !s.server))
             id == "need_code" -> update(s.copy(needCode = !s.needCode))
@@ -803,12 +1089,17 @@ class MainActivity : Activity(), InputSink, Player.Listener, RemoteControl {
         glView.onResume()
         hideSystemBars()
         refresh()
+        // Back on screen: the time bar at full pace again, and the "Music only" service if it could not start.
+        handler.removeCallbacks(ticker)
+        handler.post(ticker)
+        updatePower()
     }
 
     override fun onPause() {
         super.onPause()
-        // Leaving the app stops the video; on return it is paused, one tap to resume.
-        if (current != null && !loading) player.pause()
+        // Leaving the app (or the display turning off) stops the video; on return it is paused,
+        // one tap to resume. "Music only" goes on, kept alive by its service.
+        if (current != null && !loading && !serviceOn) player.pause()
         savePosition()
         resumed = false
         updateLevelSensor()
@@ -825,6 +1116,8 @@ class MainActivity : Activity(), InputSink, Player.Listener, RemoteControl {
         server = null
         io.shutdownNow()
         bg.shutdownNow()
+        offline.stop()
+        if (serviceOn) PlaybackService.stop(this)
         player.release()
     }
 

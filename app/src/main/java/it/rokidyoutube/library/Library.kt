@@ -1,8 +1,10 @@
 package it.rokidyoutube.library
 
+import it.rokidyoutube.I18n
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.util.Locale
 
 /** A video in the queue, in the history or among search results. */
 data class VideoItem(
@@ -42,6 +44,21 @@ object Format {
     }
 
     fun time(ms: Int) = time(ms.toLong())
+
+    /** 734003 → "717 KB"; 25480000 → "24.3 MB" ("24,3 MB" in Italian); 1500000000 → "1.4 GB". */
+    fun size(bytes: Long): String {
+        val b = bytes.coerceAtLeast(0).toDouble()
+        val (v, unit) = when {
+            b >= GB -> b / GB to "GB"
+            b >= MB -> b / MB to "MB"
+            else -> b / 1024 to "KB"
+        }
+        val n = if (unit == "KB" || v >= 100) "%.0f".format(Locale.ROOT, v) else "%.1f".format(Locale.ROOT, v)
+        return (if (I18n.italian) n.replace('.', ',') else n) + " " + unit
+    }
+
+    private const val MB = 1024.0 * 1024
+    private const val GB = 1024.0 * 1024 * 1024
 }
 
 /** Play queue: filled from the phone, emptied by moving on to the next video. */
